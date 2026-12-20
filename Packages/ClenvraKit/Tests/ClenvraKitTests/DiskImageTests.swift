@@ -8,17 +8,24 @@ import Testing
 @Suite("Disk images", .serialized)
 struct DiskImageTests {
     @Test("a mounted disk image is a disk image, not an external drive")
-    func mountedDiskImageIsDetected() throws {
+    func mountedDiskImageIsDetected() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "clenvra-dmg-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let image = folder.appending(path: "test.dmg").path(percentEncoded: false)
-        let name = "ClenvraTest\(Int.random(in: 1000...9999))"
+        let name = "ClenvraTest\(UUID().uuidString)"
         try run("/usr/bin/hdiutil", ["create", "-size", "8m", "-fs", "APFS", "-volname", name, image])
         try run("/usr/bin/hdiutil", ["attach", image])
         defer { try? run("/usr/bin/hdiutil", ["detach", "/Volumes/\(name)", "-force"]) }
 
-        let volume = try #require(VolumeInventory.mountedVolumes().first { $0.name == name })
+        // The mount can take a moment to appear in Foundation's volume inventory after hdiutil exits.
+        let deadline = ContinuousClock.now + .seconds(5)
+        var mounted = VolumeInventory.mountedVolumes().first { $0.name == name }
+        while mounted == nil && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(100))
+            mounted = VolumeInventory.mountedVolumes().first { $0.name == name }
+        }
+        let volume = try #require(mounted)
         #expect(volume.kind == .diskImage)
         #expect(!volume.isRealDisk)
         // hdiutil reports the canonical path (/private/var/…).

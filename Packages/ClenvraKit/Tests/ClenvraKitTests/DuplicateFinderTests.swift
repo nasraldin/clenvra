@@ -356,7 +356,11 @@ struct DuplicateFinderTests {
         var hooks = DuplicateScanHooks()
         hooks.afterListing = { withUnsafeCurrentTask { $0?.cancel() } }
 
-        let result = await scan(hooks: hooks)
+        // Cancel the scan alone so Swift Testing still evaluates and reports this test.
+        let result = await Task { [rootPath, small, policy, hooks] in
+            await DuplicateFinder.scan(
+                roots: [rootPath], options: small, policy: policy, executor: .shared, progress: { _ in }, hooks: hooks)
+        }.value
 
         #expect(!result.isComplete)
         #expect(result.groups.isEmpty)

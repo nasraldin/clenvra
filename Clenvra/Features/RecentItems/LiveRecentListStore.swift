@@ -13,8 +13,7 @@ struct LiveRecentListStore: RecentListStore {
     func clear(_ list: RecentList) async -> Bool {
         if let type = Self.sharedListType(list) {
             let lists: any SharedFileListAccess = SharedFileLists()
-            lists.removeAll(type)
-            return lists.names(type).isEmpty
+            return lists.removeAll(type)
         }
         return await Self.clearFinderFolders()
     }
@@ -110,7 +109,7 @@ struct LiveRecentListStore: RecentListStore {
 /// through a protocol so its deprecation is stated once, here.
 nonisolated private protocol SharedFileListAccess {
     func names(_ type: String) -> [String]
-    func removeAll(_ type: String)
+    func removeAll(_ type: String) -> Bool
 }
 
 nonisolated private struct SharedFileLists: SharedFileListAccess {
@@ -123,8 +122,13 @@ nonisolated private struct SharedFileLists: SharedFileListAccess {
     }
 
     @available(macOS, deprecated: 10.11)
-    func removeAll(_ type: String) {
-        guard let list = LSSharedFileListCreate(nil, type as CFString, nil)?.takeRetainedValue() else { return }
-        LSSharedFileListRemoveAllItems(list)
+    func removeAll(_ type: String) -> Bool {
+        // A failed read is not evidence that the list was cleared.
+        guard let list = LSSharedFileListCreate(nil, type as CFString, nil)?.takeRetainedValue(),
+            LSSharedFileListRemoveAllItems(list) == noErr
+        else { return false }
+        var seed: UInt32 = 0
+        guard let snapshot = LSSharedFileListCopySnapshot(list, &seed)?.takeRetainedValue() else { return false }
+        return CFArrayGetCount(snapshot) == 0
     }
 }

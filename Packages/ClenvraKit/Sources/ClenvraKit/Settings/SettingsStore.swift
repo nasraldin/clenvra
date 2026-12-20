@@ -101,10 +101,11 @@ public struct SettingsStore: Sendable {
 
     public func save(_ settings: UserSettings) throws {
         try FileManager.default.createDirectory(
-            at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            at: file.deletingLastPathComponent(), withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700])
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-        try encoder.encode(settings).write(to: file, options: .atomic)
+        try PrivateFile.replace(file, with: encoder.encode(settings))
     }
 
     public func export(_ settings: UserSettings) throws -> Data {

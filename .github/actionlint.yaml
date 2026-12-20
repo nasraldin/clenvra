@@ -1,0 +1,4 @@
+# Repository-specific toolchain runner. Availability must be verified on the CI service.
+self-hosted-runner:
+  labels:
+    - xcode-27

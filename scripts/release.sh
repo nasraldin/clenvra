@@ -43,8 +43,12 @@ DMG="$OUT/Clenvra-$VERSION.dmg"
 
 echo "▸ Verify app signature"
 codesign --verify --deep --strict --verbose=2 "$APP"
-codesign -dv "$APP" 2>&1 | grep -E "Authority=Developer ID Application|TeamIdentifier=$TEAM" >/dev/null \
-  || { echo "✘ App is not signed with Developer ID for $TEAM"; exit 1; }
+# Require both the Developer ID Application certificate and the expected team on each executable.
+REQUIREMENT="anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"$TEAM\""
+for binary in "$APP" "$APP/Contents/MacOS/ClenvraHelper"; do
+  codesign --verify --strict -R="$REQUIREMENT" "$binary" \
+    || { echo "✘ $binary is not signed with Developer ID for $TEAM"; exit 1; }
+done
 
 if [[ "${1:-}" == "--app-only" ]]; then
   echo "▸ Notarise the app (this takes a few minutes)"

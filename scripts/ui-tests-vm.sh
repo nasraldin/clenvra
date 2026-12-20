@@ -19,7 +19,9 @@ OUT=$REPO/.build/ui-vm
 GUEST_REPO="/Volumes/My Shared Files/repo"
 
 command -v tart >/dev/null || { echo "✘ tart is not installed (see the setup lines at the top of this script)"; exit 1; }
-tart list | awk '{print $2}' | grep -qx "$VM" || { echo "✘ No VM named $VM (see the setup lines at the top of this script)"; exit 1; }
+VM_STATE=$(tart list | awk -v vm="$VM" '$2 == vm {print $NF}')
+[[ -n "$VM_STATE" ]] || { echo "✘ No VM named $VM (see the setup lines at the top of this script)"; exit 1; }
+[[ "$VM_STATE" == stopped ]] || { echo "✘ $VM is $VM_STATE. Leaving it untouched."; exit 1; }
 
 /bin/rm -rf "$OUT"
 mkdir -p "$OUT"
@@ -28,10 +30,20 @@ echo "▸ Starting $VM (no window)"
 # CLENVRA_VM_DISK attaches an extra test drive (a raw image file) for tests that need a second disk.
 tart run "$VM" --no-graphics --dir=repo:"$REPO" ${CLENVRA_VM_DISK:+--disk="$CLENVRA_VM_DISK"} >"$OUT/vm.log" 2>&1 &
 VM_PID=$!
-trap 'tart stop "$VM" >/dev/null 2>&1 || true; wait $VM_PID 2>/dev/null || true' EXIT
+stop_test_guest() {
+  if kill -0 "$VM_PID" 2>/dev/null; then
+    tart stop "$VM" >/dev/null 2>&1 || true
+  fi
+  wait "$VM_PID" 2>/dev/null || true
+}
+trap stop_test_guest EXIT
 
 # The guest agent answers once macOS has booted.
 for _ in {1..90}; do
+  if ! kill -0 "$VM_PID" 2>/dev/null; then
+    cat "$OUT/vm.log" >&2
+    exit 1
+  fi
   tart exec "$VM" true >/dev/null 2>&1 && break
   sleep 2
 done

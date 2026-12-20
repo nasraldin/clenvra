@@ -1,21 +1,21 @@
 # Project status and handoff
 
-_Last updated: 2026-10-31 (release candidate on `main`, ready for team review)._
+_Last updated: 2026-12-20 (direct release 1.0.0)._
 
 Read this first when you pick the project up on another Mac. It says where the work stands, how to get running, and what to do next.
 
 ## Where we are
 
-**Version 1.0.0 is a release candidate on `main`, ready for team review.** Every milestone M0–M16 and every owner feedback round (2026-10-28 to 2026-10-31) is built end to end (engine, safety, UI, English and Arabic, tests). Verified on 2026-10-31 and 2026-11-01:
+**Version 1.0.0 is the first stable direct release.** Every milestone M0–M16 and every owner feedback round (2026-10-28 to 2026-10-31) is built end to end (engine, safety, UI, English and Arabic, tests). Verified on 2026-10-31 and 2026-11-01:
 
 - `scripts/check.sh`: format, 899 package tests, Release build (no warnings).
 - `scripts/ui-tests-vm.sh`: every page in English and Arabic × light and dark, the accessibility audit in light and dark, search on every page, the sidebar and the permissions guide.
 - `scripts/e2e-helper.sh`: the notarised app in a throwaway VM installs and approves the helper, disables a Mac-wide startup daemon, and uninstalls a `.pkg` app completely (root files and installer record), one administrator password per action.
 - GitHub CI is green.
 
-**Not yet released.** There is no `v1.0.0` tag or GitHub Release yet. Build the DMG with `scripts/release.sh` from the reviewed commit.
+[Download version 1.0.0](https://github.com/nasraldin/clenvra/releases/tag/v1.0.0). Build the DMG with `scripts/release.sh` from the reviewed commit.
 
-**CI** runs `scripts/check.sh` on GitHub's `xcode-27` runner (macOS 27, Xcode 27). UI tests run only locally: hosted runners have no GUI session with Accessibility permission.
+**CI** fetches the exact event SHA into a fresh runner temporary directory with native Git, uses a step-scoped read token, runs scripts/check.sh. The workflow records test counts in the log and job summary. Run UI tests separately in a disposable graphical session.
 
 | Area | Status |
 |---|---|
@@ -100,7 +100,7 @@ Six features from `docs/product/feature-gaps.md`, built by six OpenCode agents i
 
 ## Setting up on a new Mac
 
-1. Install Xcode 27.1 or later (macOS 26+, Apple Silicon).
+1. Use Xcode 27.3 for release builds. The macOS 26 compatibility guest uses Xcode 27.1.
 2. `git clone` the repo, then `open Clenvra.xcworkspace`. Always open the workspace, not the project.
 3. Run `scripts/check.sh`. It should pass without changes. It signs with team `CZU6ZC4LYQ` when this Mac has that team's signing certificate, and ad hoc otherwise, so it also works for contributors. Verified on a second Mac (user ID 502) on 2026-10-28.
 4. **UI tests run in a VM, never on your screen:** install Tart from its official release (`https://github.com/openai/tart/releases`; the Homebrew tap is broken), then `tart clone ghcr.io/cirruslabs/macos-tahoe-xcode:27.1 clenvra-ui` (about 80 GB). `scripts/ui-tests-vm.sh` runs every UI test in that macOS 26 VM and copies `Results.xcresult` back; `CLENVRA_SCREENSHOTS=1 scripts/ui-tests-vm.sh ClenvraUITests/ScreenshotUITests` captures every page. `scripts/check.sh --ui` still works on the Mac itself but takes over the screen for about 20 minutes.
@@ -120,7 +120,7 @@ Six features from `docs/product/feature-gaps.md`, built by six OpenCode agents i
 
 ## Known caveats
 
-- **Vendor Team IDs in `Apps/ManagedAgents.swift`** (`X9E956P446`, `4AYE5J54KN`, `483DWKW443`, `PXPZ95SK77`) were written from memory and are not yet verified with `codesign -dv` against the real vendor apps. A wrong ID can only make Clenvra refuse to touch an agent, never remove one wrongly. Still, verify them.
+- **Managed agent signing IDs** were checked against published deployment guidance on 2026-12-20. See [CrowdStrike X9E956P446](https://stanford.service-now.com/it_services?id=kb_article&number=KB00018707), [SentinelOne 4AYE5J54KN](https://support.addigy.com/hc/en-us/articles/4403549704723-How-To-Deploy-SentinelOne-via-Smart-Software), [Jamf 483DWKW443](https://www.jamf.com/blog/system-extension-changes-in-sequoia/) and [Palo Alto Networks PXPZ95SK77](https://docs.paloaltonetworks.com/prisma-agent/administration/deploy-prisma-agents/deploy-prisma-agents-using-jamf-pro/deploy-agents-to-macos-endpoints-using-jamf/create-a-prisma-agent-configuration-profile-in-jamf-pro). Real vendor binaries were unavailable for local signature inspection.
 - **Developer scans of very large source trees take time.** About 2M files take around 25 s, which is still about 3.6× faster than `du`. Results appear progressively, and selections are kept across rescans.
 - **Unverified tool assumptions:** conda, Colima, Podman and OrbStack are not installed on this Mac. Their adapters parse output defensively, but the formats come from documentation, not a real run. OrbStack's size is read from its group container, which may trigger the macOS "access data from other apps" prompt without Full Disk Access.
 - **Browser caches of uninstalled browsers** show as "in use", because Clenvra cannot tell whether an unknown app is running. The Leftovers tab is the place for those.

@@ -246,6 +246,8 @@ struct AppsSessionTests {
         arguments: [
             ("com.crowdstrike.falcon.App", nil), ("com.jamfsoftware.selfservice.mac", nil),
             ("com.microsoft.wdav", nil), ("com.vendor.agent", "X9E956P446"),
+            ("com.vendor.agent", "4AYE5J54KN"), ("com.vendor.agent", "483DWKW443"),
+            ("com.vendor.agent", "PXPZ95SK77"),
         ] as [(String, String?)])
     func managedAgent(_ identifier: String, _ team: String?) async throws {
         let app = try fixture.app(identifier, name: "Agent", folder: "Applications/Vendor")

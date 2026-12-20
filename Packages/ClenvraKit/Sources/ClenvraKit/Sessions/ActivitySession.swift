@@ -64,6 +64,7 @@ public final class ActivitySession {
     public private(set) var operations: [Operation] = []
     /// Log lines that could not be decoded (e.g. a crash truncated the file); they are skipped, not lost silently.
     public private(set) var skippedLineCount = 0
+    public private(set) var historyIncomplete = false
 
     /// Path the user is searching for; matched case-insensitively against item paths.
     public var searchText = ""
@@ -123,9 +124,11 @@ public final class ActivitySession {
                 })
             operations = Self.operations(from: result.records.filter { $0.outcome != .restored })
             skippedLineCount = result.skippedLineCount
+            historyIncomplete = result.hasUnreadableFiles || result.skippedLineCount > 0
         } catch {
             operations = []
             skippedLineCount = 0
+            historyIncomplete = true
         }
     }
 

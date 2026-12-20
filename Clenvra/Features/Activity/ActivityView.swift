@@ -20,6 +20,11 @@ struct ActivityView: View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .pageSearch(text: $session.searchText, prompt: "Search by Path", section: .activity)
+            .safeAreaInset(edge: .top) {
+                if session.historyIncomplete && !session.operations.isEmpty {
+                    historyWarning.padding()
+                }
+            }
             .toolbar { toolbar }
             .detailsPanel(isPresented: $showsInspector, width: 290) {
                 inspector
@@ -61,6 +66,8 @@ struct ActivityView: View {
             .pageState(isShown: session.visibleOperations.isEmpty) {
                 if !didLoad {
                     Color.clear
+                } else if session.operations.isEmpty && session.historyIncomplete {
+                    historyWarning
                 } else if session.operations.isEmpty {
                     emptyState
                 } else {
@@ -76,6 +83,10 @@ struct ActivityView: View {
                     .accessibilityIdentifier("review.results")
                 }
             }
+    }
+
+    private var historyWarning: some View {
+        Label("Some activity records could not be read.", systemImage: "exclamationmark.triangle")
     }
 
     private var emptyState: some View {

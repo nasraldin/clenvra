@@ -352,6 +352,7 @@ struct ActivitySessionTests {
         let session = ActivitySession(activityLog: log)
         await session.load()
 
+        #expect(session.historyIncomplete)
         #expect(session.skippedLineCount == 1)
         #expect(session.operations.count == 2)
     }

@@ -12,6 +12,29 @@ struct SettingsStoreTests {
         scratch = try TemporaryDirectory()
     }
 
+    @Test("legacy linked settings preserve exclusions on load")
+    func linkedExclusions() throws {
+        let original = scratch.url.appending(path: "original.json")
+        var settings = UserSettings()
+        settings.exclusions = ["/Users/a/Keep"]
+        try SettingsStore(file: original, home: "/Users/a").save(settings)
+        try FileManager.default.createSymbolicLink(at: file, withDestinationURL: original)
+        let store = SettingsStore(file: file, home: "/Users/a")
+        #expect(store.load().exclusions == settings.exclusions)
+    }
+
+    @Test("settings stay owner-only across atomic replacements")
+    func privateSettings() throws {
+        let store = SettingsStore(file: file, home: "/Users/a")
+        let manager = FileManager.default
+        for pass in 0..<2 {
+            if pass == 1 { try manager.setAttributes([.posixPermissions: 0o644], ofItemAtPath: file.path) }
+            try store.save(UserSettings())
+            let attributes = try manager.attributesOfItem(atPath: file.path)
+            #expect(attributes[.posixPermissions] as? Int == 0o600)
+        }
+    }
+
     @Test("settings are saved and loaded back")
     func roundTrip() throws {
         let store = SettingsStore(file: file, home: "/Users/a")

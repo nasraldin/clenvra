@@ -15,10 +15,9 @@
 
 ---
 
-Clenvra finds what fills your Mac: caches, logs, developer build data, duplicates, leftovers from removed apps, forgotten startup items. You choose what to remove. Everything goes to the Trash first, every action is recorded, and anything moved can be put back.
+Clenvra finds what fills your Mac: caches, logs, developer build data, duplicates, leftovers from removed apps, forgotten startup items. You choose what to remove. Activity lets you put back files that are still in the Trash. Some actions, including emptying the Trash and clearing recent lists, are permanent.
 
-> **Status:** 1.0 release candidate. Signed and notarised builds are on the Releases page; you can also build from source. See [`docs/STATUS.md`](docs/STATUS.md).
-
+> [Download Clenvra 1.0.0 for macOS 26 or later](https://github.com/nasraldin/clenvra/releases/download/v1.0.0/Clenvra-1.0.0.dmg) · [Release notes and checksum](https://github.com/nasraldin/clenvra/releases/tag/v1.0.0)
 <table>
   <tr>
     <td width="50%"><a href="docs/store/screenshots/en/01-overview.png"><img src="docs/store/screenshots/en/01-overview.png" alt="Clenvra Overview in English"></a></td>
@@ -56,9 +55,9 @@ Also:
 
 ## Safety model
 
-Cleanup apps can do real damage. Clenvra treats deletion as the most dangerous thing it does, and every removal passes through one **deletion gate** (12 checks):
+Cleanup apps can do real damage. Clenvra treats deletion as the most dangerous thing it does, and file cleanup uses a **deletion gate** (12 checks):
 
-- **Trash first.** Items are moved to the Trash, never deleted outright. The only exceptions are emptying items already in the Trash, which is never pre-selected and says it cannot be undone, and the tools' own commands (for example `npm cache clean`), which show the exact command before it runs.
+- **Trash first.** Ordinary file cleanup moves items to the Trash. Emptying the Trash, clearing recent lists, deleting snapshots and running developer cleanup commands can permanently remove data.
 - **Identity checked again.** An item must be the same file (device, inode, type) at deletion time as it was at scan time. Otherwise it is skipped.
 - **No following links.** Symbolic links are never followed, and directories are walked by file descriptor with `O_NOFOLLOW`. Hard links and APFS clones are counted honestly, so the space shown is space actually freed.
 - **Protected by default.** Credentials, SSH and GPG keys, keychains, browser profiles, databases, documents, system paths and your excluded folders are refused, whatever a rule says.
@@ -71,7 +70,7 @@ Each rule has a test. The full rules are in [`docs/architecture/safety-model.md`
 ## Requirements
 
 - macOS 26 or later on Apple Silicon
-- Xcode 27.1 or later (to build)
+- Xcode 27.3 for release builds (27.1 remains compatible for testing)
 
 ## Build and run
 
@@ -107,7 +106,7 @@ Clenvra.xcworkspace
 └── docs/                    research, product, architecture, design, testing
 ```
 
-- **Always the latest toolchain:** Xcode 27, Swift 6.4 in Swift 6 mode with every upcoming Swift 7 feature on (`ExistentialAny`, `InternalImportsByDefault`, `MemberImportVisibility`, `InferIsolatedConformances`, `NonisolatedNonsendingByDefault`, `ImmutableWeakCaptures`), strict concurrency, warnings as errors. Work that must leave the caller's actor is marked `@concurrent`. Dependabot keeps CI's actions current.
+- **Release toolchain** — Xcode 27.3 and Swift 6.4.4 in Swift 6 mode. ClenvraKit enables selected upcoming features (`ExistentialAny`, `InternalImportsByDefault`, `MemberImportVisibility`, `InferIsolatedConformances`, `NonisolatedNonsendingByDefault`, `ImmutableWeakCaptures`), strict concurrency, warnings as errors. Work that must leave the caller's actor is marked `@concurrent`. CI uses native Git with a read-only token during fetch and reports test totals without uploading bundles.
 - **No third-party dependencies.**
 - **Fast scanning:** filesystem scans use `getattrlistbulk` on a dedicated thread pool, about 3.6× faster than `du` on a large real source tree.
 - **Data over code:** cleanup categories, browsers, developer tools and leftover locations are rows in tables, not separate code paths.

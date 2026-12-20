@@ -27,28 +27,61 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v7
-
-      - name: Select Xcode 27
+      - name: Fetch the exact event commit
+        id: source
+        env:
+          CI_READ_TOKEN: ${{ github.token }}
+          GIT_TERMINAL_PROMPT: "0"
+          GIT_CONFIG_GLOBAL: /dev/null
+          GIT_CONFIG_NOSYSTEM: "1"
+        shell: bash
         run: |
-          # Newest released Xcode 27 on the image; release candidates and betas are skipped.
+          set -euo pipefail
+          src="$(mktemp -d "$RUNNER_TEMP/clenvra.XXXXXXXX")"
+          echo "path=$src" >> "$GITHUB_OUTPUT"
+          cd "$src"
+          git init --quiet
+          # The helper returns credentials only to this fetch and never stores them.
+          helper=$(cat <<'GIT_HELPER'
+          !f() { if test "$1" = get; then echo username=x-access-token; printf "password=%s\n" "$CI_READ_TOKEN"; fi; }; f
+          GIT_HELPER
+          )
+          git -c credential.helper= -c "credential.helper=$helper" \
+            fetch --quiet --no-tags --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          unset CI_READ_TOKEN
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+
+      - name: Check CI permission and toolchain policy
+        working-directory: ${{ steps.source.outputs.path }}
+        run: /usr/bin/ruby scripts/check-ci-policy.rb
+
+      - name: Select stable Xcode 27
+        shell: bash
+        run: |
+          set -euo pipefail
           xcode="$(find /Applications -maxdepth 1 -name 'Xcode_27*.app' ! -iname '*candidate*' ! -iname '*beta*' | sort -V | tail -n 1)"
-          if [[ -z "$xcode" ]]; then
-            echo "::error::No released Xcode 27 found on this runner"
-            find /Applications -maxdepth 1 -name 'Xcode*.app'
-            exit 1
-          fi
-          sudo xcode-select -s "$xcode/Contents/Developer"
+          export DEVELOPER_DIR="${xcode:-/Applications/Xcode.app}/Contents/Developer"
           xcodebuild -version
+          xcodebuild -version | grep -E '^Xcode 27([.]|$)'
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
           sw_vers
 
       - name: Format, package tests, Release build
+        working-directory: ${{ steps.source.outputs.path }}
         run: scripts/check.sh
 
-      - name: Keep test results when something fails
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: test-results
-          path: .build/DerivedData/Logs/Test/*.xcresult
-          retention-days: 7
+      - name: Summarize tests without uploading result bundles
+        if: always()
+        shell: bash
+        env:
+          SOURCE_DIR: ${{ steps.source.outputs.path }}
+        run: |
+          set -euo pipefail
+          [[ -n "$SOURCE_DIR" ]] || exit 0
+          for result in "$SOURCE_DIR"/.build/DerivedData/Logs/Test/*.xcresult; do
+            [[ -d "$result" ]] || { echo "No completed test bundle"; break; }
+            xcrun xcresulttool get test-results summary --path "$result" |
+              /usr/bin/ruby -rjson -e 's = JSON.parse(STDIN.read); %w[passedTests failedTests skippedTests].each { |k| puts "#{k}: #{Integer(s.fetch(k))}" }' |
+              tee -a "$GITHUB_STEP_SUMMARY"
+          done

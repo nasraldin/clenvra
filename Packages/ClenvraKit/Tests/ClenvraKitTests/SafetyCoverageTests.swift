@@ -4,9 +4,9 @@ import Testing
 
 @testable import ClenvraKit
 
-/// Safety cases S9, S10 and S27 (`docs/architecture/safety-model.md`), end to end through the rule scanner and
+/// Safety cases S5, S9, S10 and S27 (`docs/architecture/safety-model.md`), end to end through the rule scanner and
 /// the deletion executor.
-@Suite("Safety cases S9, S10, S27")
+@Suite("Safety cases S5, S9, S10, S27")
 struct SafetyCoverageTests {
     private let scratch: TemporaryDirectory
     private let fixture: FixtureBuilder
@@ -91,10 +91,10 @@ struct SafetyCoverageTests {
         }
     }
 
-    // MARK: - S27
+    // MARK: - S5 and S27
 
     @Test(
-        "an item on a disk that was ejected after the scan is skipped, never acted on (safety case S27)",
+        "mount points and items on ejected disks are refused (safety cases S5 and S27)",
         .timeLimit(.minutes(1)))
     func ejectedVolume() async throws {
         let image = path("disk.dmg")
@@ -115,6 +115,12 @@ struct SafetyCoverageTests {
         }
         var attached = true
         defer { if attached { _ = hdiutil(["detach", mountPoint, "-force", "-quiet"]) } }
+
+        let mount = DeletionItem(
+            path: mountPoint, ruleRoot: home, expected: try SafeWalk.resolve(mountPoint).snapshot,
+            ownerBundleID: nil, freedBytes: 0, section: .cleanup)
+        let gate = DeletionGate(policy: ProtectionPolicy(home: "/Users/nobody"), ownerState: { _ in .notRunning })
+        #expect(throws: SafetyRefusal.differentVolume) { _ = try gate.check(mount) }
 
         try Data(repeating: 0x41, count: 64_000).write(to: URL(filePath: mountPoint + "/cache.bin"))
         // Only the snapshot is kept: a resolved item holds its folder open, which would keep the disk busy.

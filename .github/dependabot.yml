@@ -1,4 +1,4 @@
-# Keeps the GitHub Actions used by CI on their latest versions (the project has no other dependencies).
+# Watch for future GitHub Actions additions. Current CI uses only native commands.
 version: 2
 updates:
   - package-ecosystem: github-actions
