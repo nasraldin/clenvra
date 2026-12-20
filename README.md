@@ -1,153 +1,101 @@
 <div align="center">
-
-# Clenvra
-
-**A native macOS app for storage, cleanup, app management and system health, built so that it never deletes something you didn't review.**
-
-![Platform](https://img.shields.io/badge/platform-macOS%2026%2B-black?logo=apple)
-![Architecture](https://img.shields.io/badge/arch-Apple%20Silicon-blue)
-![Swift](https://img.shields.io/badge/Swift-6-orange?logo=swift)
-![Dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)
-![Languages](https://img.shields.io/badge/languages-English%20%7C%20العربية-lightgrey)
-![License](https://img.shields.io/badge/license-MIT-green)
-
+  <img src="docs/assets/clenvra.png" width="128" height="128" alt="Clenvra app icon">
+  <h1>Clenvra</h1>
+  <p>Find what’s filling your Mac, review what you can remove, and reclaim disk space.</p>
+  <p><strong><a href="https://github.com/nasraldin/clenvra/releases/download/v1.0.0/Clenvra-1.0.0.dmg">Download Clenvra 1.0.0 for Mac (.dmg)</a></strong></p>
+  <p>Apple silicon · macOS 26 or later · English &amp; العربية</p>
+  <p>
+    <a href="https://github.com/nasraldin/clenvra/releases/tag/v1.0.0">Release notes</a> ·
+    <a href="https://github.com/nasraldin/clenvra/releases/download/v1.0.0/SHA256SUMS">SHA-256 checksum</a> ·
+    <a href="docs/store/screenshots/ar">لقطات الشاشة بالعربية</a> ·
+    <a href="#build-from-source">Build from source</a>
+  </p>
 </div>
 
----
+![Clenvra Overview showing free disk space, scan results and cleanup recommendations](docs/store/screenshots/en/01-overview.png)
 
-Clenvra finds what fills your Mac: caches, logs, developer build data, duplicates, leftovers from removed apps, forgotten startup items. You choose what to remove. Activity lets you put back files that are still in the Trash. Some actions, including emptying the Trash and clearing recent lists, are permanent.
+## Get started
 
-> [Download Clenvra 1.0.0 for macOS 26 or later](https://github.com/nasraldin/clenvra/releases/download/v1.0.0/Clenvra-1.0.0.dmg) · [Release notes and checksum](https://github.com/nasraldin/clenvra/releases/tag/v1.0.0)
-<table>
-  <tr>
-    <td width="50%"><a href="docs/store/screenshots/en/01-overview.png"><img src="docs/store/screenshots/en/01-overview.png" alt="Clenvra Overview in English"></a></td>
-    <td width="50%"><a href="docs/store/screenshots/ar/01-overview.png"><img src="docs/store/screenshots/ar/01-overview.png" alt="Clenvra Overview in Arabic"></a></td>
-  </tr>
-  <tr>
-    <td align="center">English</td>
-    <td align="center">العربية</td>
-  </tr>
-</table>
+1. [Download the disk image](https://github.com/nasraldin/clenvra/releases/download/v1.0.0/Clenvra-1.0.0.dmg), open it, and drag **Clenvra** to **Applications**. If you’re upgrading, quit Clenvra first and replace the old copy.
+2. Open Clenvra and choose **Scan Everything** in Overview. The scan is read-only.
+3. Open a recommendation, review the selected files, and confirm the items you want to remove.
 
-More screenshots: [`docs/store/screenshots`](docs/store/screenshots).
+The Mac app is signed with Developer ID and the disk image is notarized by Apple. No Xcode installation is required to run it.
 
-## Features
+<details>
+<summary>Verify the download</summary>
 
-| Section | What it does |
-|---|---|
-| **Overview** | Free space on every disk, one read-only *Scan Everything*, the five most useful recommendations, and a health line |
-| **Storage** | Folder browser with treemap or sunburst for any disk, large and old files, Downloads (by kind, age or website) and screenshots, and **similar photos** found with Vision |
-| **Duplicates** | Finds identical files (size, then partial hash, full hash, then byte-by-byte compare). One copy is always kept |
-| **Cleanup** | App caches, logs, crash reports, installers and disk images, iPhone/iPad backups, browser caches, mail attachment copies, temporary files, empty folders, Trash, your own review-only rules; browser history, cookies and sessions (opt-in per type); system caches and logs through the optional System Helper |
-| **Developer** | Xcode data, simulators, package caches, editor caches (VS Code family, JetBrains, Zed), build folders in your projects (`node_modules`, `target`, `.build`…), Android SDK and emulators, AI models (Ollama, LM Studio, Hugging Face), plus the tools' own clean commands (npm, pnpm, Yarn, Bun, Homebrew, pip, Go, NuGet, conda, SwiftPM, Docker, Podman and more) |
-| **Applications** | Every installed app with size and last use; complete uninstall including leftovers, with evidence for why each file belongs to the app; **reset** an app; Homebrew casks; orphaned files from apps already removed; extensions and plug-ins; opt-in update check |
-| **Startup** | Launch agents, daemons and login items in one list; flags items whose app is gone and removes them safely (system items through the System Helper) |
-| **System** | Memory pressure, swap, CPU, battery, apps using the most resources (with Quit), security checks (FileVault, firewall, Gatekeeper, SIP), and local Time Machine snapshots |
-| **Activity** | A record of everything Clenvra did, with **Put Back** for items moved to the Trash, re-enabling of startup items, and CSV or Markdown export |
+Save the [checksum file](https://github.com/nasraldin/clenvra/releases/download/v1.0.0/SHA256SUMS) beside the DMG. In Terminal, run this command from that folder.
 
-Also:
+```sh
+shasum -a 256 -c SHA256SUMS
+```
 
-- **Excluded folders** that Clenvra never lists or touches. You can export them to a file and import them on your other Macs.
-- **Optional System Helper** for system-wide caches, logs, startup items and snapshots. It runs only while working, acts only on a short list of system folders, checks every item again itself, and accepts only Clenvra signed by the developer.
-- **Scheduled scans** that only report, and an optional **menu bar** extra.
-- **Full English and Arabic** with a mirrored right-to-left layout.
-- **Light and dark mode**, VoiceOver labels, and keyboard shortcuts.
+The expected result is `Clenvra-1.0.0.dmg: OK`.
 
-## Safety model
+</details>
 
-Cleanup apps can do real damage. Clenvra treats deletion as the most dangerous thing it does, and file cleanup uses a **deletion gate** (12 checks):
+## What you can do
 
-- **Trash first.** Ordinary file cleanup moves items to the Trash. Emptying the Trash, clearing recent lists, deleting snapshots and running developer cleanup commands can permanently remove data.
-- **Identity checked again.** An item must be the same file (device, inode, type) at deletion time as it was at scan time. Otherwise it is skipped.
-- **No following links.** Symbolic links are never followed, and directories are walked by file descriptor with `O_NOFOLLOW`. Hard links and APFS clones are counted honestly, so the space shown is space actually freed.
-- **Protected by default.** Credentials, SSH and GPG keys, keychains, browser profiles, databases, documents, system paths and your excluded folders are refused, whatever a rule says.
-- **In use means hands off.** Files of running apps are not offered.
-- **Everything recorded.** The intent is logged before each action and the outcome after it.
-- **No silent privilege escalation, no private APIs, no telemetry.**
+| Task | In Clenvra |
+| --- | --- |
+| **Find large files** | Explore folders with a treemap or sunburst. Sort downloads by age, kind, or source website. |
+| **Compare copies** | Verify exact duplicates byte by byte and keep one copy. Review visually similar photos separately. |
+| **Clean up disk space** | Review caches, logs, old installers, disk images, device backups, and browser data. |
+| **Manage apps** | See why a file is associated with an app, review leftovers after uninstalling, and inspect startup items and extensions. |
+| **Clean development tools** | Find Xcode build data, simulator runtimes, package caches, and project build folders. Review tool commands before running them. |
+| **Check system health** | Inspect memory pressure, CPU use, battery status, local Time Machine snapshots, and security settings. |
 
-Each rule has a test. The full rules are in [`docs/architecture/safety-model.md`](docs/architecture/safety-model.md).
+Clenvra supports light and dark appearances, keyboard shortcuts, VoiceOver labels, and a right-to-left Arabic interface.
 
-## Requirements
+| Storage map | Cleanup in Arabic |
+| :---: | :---: |
+| [![Storage visualization](docs/store/screenshots/en/03-storage.png)](docs/store/screenshots/en/03-storage.png) | [![Arabic cleanup review with right-to-left layout](docs/store/screenshots/ar/02-cleanup.png)](docs/store/screenshots/ar/02-cleanup.png) |
 
-- macOS 26 or later on Apple Silicon
-- Xcode 27.3 for release builds (27.1 remains compatible for testing)
+[English screenshots](docs/store/screenshots/en) · [لقطات الشاشة بالعربية](docs/store/screenshots/ar)
 
-## Build and run
+## Before you clean
+
+**Review the checkboxes.** Similar Photos preselects suggestions, including photos it considers blurry or dark. Use **Choose Photos → Clear Selection** to start with an empty selection.
+
+Clenvra checks file identity again before removal and skips items that changed since the scan. Ordinary file cleanup moves items to the Trash. Use **Activity → Put Back** to restore eligible items while they’re still there.
+
+> [!WARNING]
+> Emptying the Trash, clearing recent lists, deleting snapshots, and some developer cleanup commands can permanently remove data. Keep a current backup.
+
+Read the [safety model](docs/architecture/safety-model.md) for details on protected paths, exclusions, and restore checks.
+
+## Privacy and permissions
+
+- **Local scans.** Clenvra has no analytics or telemetry. Activity history can include file paths and stays on your Mac.
+- **Optional update checks.** When you enable and run app update checks, Clenvra can contact vendor feeds, the App Store, and Homebrew to look up versions.
+- **Full Disk Access.** macOS can hide protected folders such as Mail and Safari data. Grant access in **System Settings → Privacy & Security** if you want Clenvra to scan those locations.
+- **System Helper.** Some system-wide tasks require administrator approval. You can use Clenvra without installing the helper.
+
+## Build from source
+
+Clenvra uses Swift 6 and SwiftUI. The app and its local ClenvraKit package have no third-party runtime dependencies. The 1.0.0 release was built with Xcode 27.3.
 
 ```sh
 git clone https://github.com/nasraldin/clenvra.git
 cd clenvra
-open Clenvra.xcworkspace        # then ⌘R
+open Clenvra.xcworkspace
 ```
 
-From the command line:
+Select the **Clenvra** scheme, choose your signing team if needed, and press **⌘R**.
 
-```sh
-scripts/check.sh          # format lint + package tests + Release build
-scripts/check.sh --ui     # … plus UI tests (English/Arabic × light/dark) and the accessibility audit, on this Mac's screen
-scripts/ui-tests-vm.sh    # the same UI tests in a macOS 26 VM, in the background (see docs/STATUS.md)
-```
+Run `scripts/check.sh` for formatting checks, package tests, and a Release build. For graphical tests, [set up a disposable macOS VM](docs/STATUS.md#setting-up-on-a-new-mac) and run `scripts/ui-tests-vm.sh`. Cleanup tests that remove files belong in a disposable VM with sample data.
 
-For complete scans, give Clenvra **Full Disk Access** in System Settings › Privacy & Security. Without it, macOS hides some folders (Safari, Mail and others), and Clenvra skips them.
-
-## Architecture
-
-```
-Clenvra.xcworkspace
-├── Clenvra/                 SwiftUI app: thin views, no logic
-├── Packages/ClenvraKit/     all logic, no UI, fully unit-tested
-│   ├── FileSystem/          getattrlistbulk reader, fd-based walking, custom executor
-│   ├── Safety/              path policy, protection policy, deletion gate, executor, restore
-│   ├── Rules/               data-driven cleanup rules and the rule scanner
-│   ├── Developer/           tool detection and the tools' own clean commands
-│   ├── Apps/ Startup/ Duplicates/ Storage/ System/ Settings/ Activity/
-│   └── Sessions/            one @Observable workflow per section
-├── ClenvraUITests/          UI tests in English and Arabic
-└── docs/                    research, product, architecture, design, testing
-```
-
-- **Release toolchain** — Xcode 27.3 and Swift 6.4.4 in Swift 6 mode. ClenvraKit enables selected upcoming features (`ExistentialAny`, `InternalImportsByDefault`, `MemberImportVisibility`, `InferIsolatedConformances`, `NonisolatedNonsendingByDefault`, `ImmutableWeakCaptures`), strict concurrency, warnings as errors. Work that must leave the caller's actor is marked `@concurrent`. CI uses native Git with a read-only token during fetch and reports test totals without uploading bundles.
-- **No third-party dependencies.**
-- **Fast scanning:** filesystem scans use `getattrlistbulk` on a dedicated thread pool, about 3.6× faster than `du` on a large real source tree.
-- **Data over code:** cleanup categories, browsers, developer tools and leftover locations are rows in tables, not separate code paths.
-- **Sessions in the kit, views in the app:** each section's workflow lives in ClenvraKit and is tested there; SwiftUI views only display it.
-
-Benchmarks: [`docs/testing/benchmarks.md`](docs/testing/benchmarks.md). More: [`docs/architecture/technical-architecture.md`](docs/architecture/technical-architecture.md).
-
-## Testing
-
-- About **520 unit tests** (Swift Testing) cover the filesystem core, every safety rule, every cleanup rule and every section's workflow. They run against temporary fixture trees, never your real files.
-- **UI tests** go through every section in English and Arabic.
-- **String catalog tests** fail the build if an Arabic translation is missing or a string is no longer used.
-- **Opt-in benchmarks:**
-
-  ```sh
-  cd Packages/ClenvraKit
-  CLENVRA_BENCH_HOME=$HOME swift test --filter RuleBenchmark   # read-only timing of every cleanup rule
-  ```
-
-Strategy: [`docs/testing/test-strategy.md`](docs/testing/test-strategy.md).
+[Architecture](docs/architecture/technical-architecture.md) · [Testing](docs/testing/test-strategy.md) · [Benchmarks](docs/testing/benchmarks.md) · [Documentation](docs/README.md)
 
 ## Contributing
 
-Contributions are welcome. A few rules keep the project safe and easy to maintain:
+[Report a bug](https://github.com/nasraldin/clenvra/issues/new) with your macOS version, Clenvra version, and steps to reproduce it. Remove private paths and personal information from screenshots and logs.
 
-1. **Write the test first.** Every behaviour starts as a failing test in `ClenvraKit`.
-2. **Never weaken the safety model.** Changes to deletion code must keep every safety test passing and add new tests for new cases.
-3. **Translate every string.** Add each user-facing string to the String Catalog with English and Arabic (`scripts/sync-strings.sh`, then `scripts/apply-translations.py`).
-4. **No new dependencies** without a discussion first.
-5. **Run `scripts/check.sh`** before opening a pull request.
+For pull requests, include regression tests, preserve the cleanup safeguards, translate user-facing strings into English and Arabic, and run `scripts/check.sh`. Please discuss new dependencies before adding them.
 
-Start with [`docs/README.md`](docs/README.md) for the reading order of the design documents.
+## Credits and license
 
-## Privacy
+[Mole](https://github.com/tw93/Mole) and MacSai informed the [feature research](docs/research).
 
-Clenvra has no analytics and no telemetry. It makes no network calls unless you turn on **Check for app updates** in Settings; then, only when you press Check for Updates, it asks the apps' own update feeds, Apple's App Store and Homebrew for version numbers. Everything it scans stays on your Mac. The activity log is a local file in `~/Library/Application Support/Clenvra`.
-
-## Acknowledgements
-
-The open-source projects [Mole](https://github.com/tw93/Mole) and MacSai, and the publicly documented behaviour of commercial Mac cleaners, informed the feature research (see [`docs/research`](docs/research)). Clenvra's code is written from scratch, and nothing was copied from other projects.
-
-## License
-
-[MIT](LICENSE) © 2026 Nasr Aldin
+[MIT License](LICENSE) © 2026 Nasr Aldin
