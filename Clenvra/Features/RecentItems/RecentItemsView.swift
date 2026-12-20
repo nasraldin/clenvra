@@ -85,17 +85,22 @@ struct RecentItemsView: View {
         } else if !query.isEmpty {
             ContentUnavailableView.search(text: query)
         } else {
-            ContentUnavailableView {
-                Label {
-                    Text("Nothing recent")
-                } icon: {
-                    Image(systemName: "checkmark.circle")
+            VStack(spacing: 10) {
+                Image(systemName: "checkmark.circle")
+                    .font(.largeTitle)
+                    .accessibilityHidden(true)
+                Text("Nothing recent")
+                    .font(.title2.bold())
+                    .accessibilityAddTraits(.isHeader)
+                if page == .mac {
+                    Text("The Apple menu’s Recent Items and Finder’s Recent Folders are empty.")
+                } else {
+                    Text("No app has a list of recently opened documents.")
                 }
-            } description: {
-                page == .mac
-                    ? Text("The Apple menu’s Recent Items and Finder’s Recent Folders are empty.")
-                    : Text("No app has a list of recently opened documents.")
             }
+            .foregroundStyle(.primary)
+            .multilineTextAlignment(.center)
+            .padding()
         }
     }
 

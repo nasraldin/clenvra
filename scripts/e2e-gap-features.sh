@@ -41,8 +41,11 @@ check() { if eval "$2"; then echo "✔ $1"; else echo "✘ $1"; fail=1; fi; }
 check "trashed app's data left Library" '[ ! -e ~/"Library/Application Support/com.example.foo" ]'
 check "and went to the Trash" 'ls ~/.Trash | grep -q com.example.foo'
 check "other drive's Trash item is gone" '[ ! -e "/Volumes/TestDrive/.Trashes/$(id -u)/old-file.bin" ]'
-check "a test photo went to the Trash" 'ls ~/.Trash | grep -q "photo.*\.jpg"'
-check "originals were kept" '[ $(ls ~/Pictures/E2E | grep -c original) -eq 3 ]'
+check "only the selected photo went to the Trash" '[ -f ~/.Trash/photo2-dark.jpg ] && [ ! -e ~/Pictures/E2E/photo2-dark.jpg ]'
+for photo in "/Volumes/My Shared Files/repo/.build/e2e/photos/"*.jpg; do
+  [[ ${photo:t} == photo2-dark.jpg ]] && continue
+  if ! cmp -s "$photo" "$HOME/Pictures/E2E/${photo:t}"; then echo "Changed or missing: ${photo:t}"; fail=1; fi
+done
 check "xrOS runtime removed" '! xcrun simctl runtime list | grep -q "xrOS 27.0"'
 exit $fail
 EOF

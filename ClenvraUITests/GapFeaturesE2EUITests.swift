@@ -70,7 +70,16 @@ final class GapFeaturesE2EUITests: XCTestCase {
         // A checkbox of the low-quality section, by its label (the section header does not contain the grid).
         let mark = app.checkBoxes["Move photo2-dark.jpg to the Trash"].firstMatch
         XCTAssertTrue(mark.waitForExistence(timeout: 10), "No checkbox for the dark test photo")
+        // A scan selects suggestions by default. Start empty before choosing the single fixture.
+        let choose = app.toolbars.descendants(matching: .any)["Choose Photos"].firstMatch
+        XCTAssertTrue(choose.waitForExistence(timeout: 5), "No photo selection menu")
+        choose.click()
+        let clear = app.menuItems["Clear Selection"].firstMatch
+        XCTAssertTrue(clear.waitForExistence(timeout: 5))
+        clear.click()
+        XCTAssertEqual(mark.value as? Int, 0)
         mark.click()
+        XCTAssertEqual(mark.value as? Int, 1)
         app.buttons["page.primaryAction"].firstMatch.click()
         confirmAndFinish(in: app)
     }
