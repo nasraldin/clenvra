@@ -7,7 +7,7 @@ cd "$(dirname "$0")/.."
 
 read -r -d '' SETUP <<'EOF' || true
 set -e
-/bin/rm -rf ~/.Trash/*textedit*
+/bin/rm -rf ~/.Trash/*textedit*(N)
 mkdir -p ~/Documents/RecentE2E
 echo one > ~/Documents/RecentE2E/one.txt; echo two > ~/Documents/RecentE2E/two.txt
 open -a TextEdit ~/Documents/RecentE2E/one.txt; sleep 3; open -a TextEdit ~/Documents/RecentE2E/two.txt; sleep 3

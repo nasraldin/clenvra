@@ -109,14 +109,11 @@ Six features from `docs/product/feature-gaps.md`, built by six OpenCode agents i
 
 > Session notes in `.remember/` are local to each Mac and are not in git. This file is the handoff.
 
-## Next steps, in order
+## Additional coverage for future releases
 
-0. **Team review** of `main`, then `scripts/release.sh`. Confirm `xcrun stapler validate .build/release/Clenvra-1.0.0.dmg` and `spctl -a -t open --context context:primary-signature -v` on the DMG both pass.
-1. **Owner test on a real Mac:** install the DMG, Overview › Update Helper (or Settings › System Helper › Install), then try Uninstall, Startup Items and Extensions on items the owner chooses.
-2. **People, not code:** a VoiceOver pass and a native Arabic review of the strings.
-3. **Other Macs:** a run on a managed (MDM) Mac, a Mac without developer tools, and macOS 26 in a VM; a Release-build benchmark (see `testing/benchmarks.md`).
-4. **Publish:** tag `v1.0.0` on `main`, attach the notarised DMG to a GitHub Release (ask the owner first; it is public).
-5. **After 1.0:** verify the vendor Team IDs below.
+- Check managed Macs and Macs without developer tools.
+- Run VoiceOver and native Arabic reviews.
+- Verify managed agent signing identities with vendor binaries when available.
 
 ## Known caveats
 
