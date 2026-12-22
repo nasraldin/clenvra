@@ -15,7 +15,7 @@ Read this first when you pick the project up on another Mac. It says where the w
 
 [Download version 1.0.0](https://github.com/nasraldin/clenvra/releases/tag/v1.0.0). Build the DMG with `scripts/release.sh` from the reviewed commit.
 
-**CI** fetches the exact event SHA into a fresh runner temporary directory with native Git, uses a step-scoped read token, runs scripts/check.sh. The workflow records test counts in the log and job summary. Run UI tests separately in a disposable graphical session.
+**CI** fetches the exact event SHA into a fresh runner temporary directory with native Git, uses a step-scoped read token, runs scripts/check.sh and builds Clenvra Space. The workflow records test counts in the log and job summary. Run UI tests separately in a disposable graphical session.
 
 | Area | Status |
 |---|---|

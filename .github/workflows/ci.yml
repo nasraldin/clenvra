@@ -71,6 +71,14 @@ jobs:
         working-directory: ${{ steps.source.outputs.path }}
         run: scripts/check.sh
 
+      - name: Build sandboxed Clenvra Space
+        working-directory: ${{ steps.source.outputs.path }}
+        run: |
+          xcrun swift-format lint --recursive --strict Store/App Store/Tests Store/UITests
+          xcodebuild build -project Store/ClenvraSpace.xcodeproj -scheme ClenvraSpace \
+            -configuration Release -destination 'generic/platform=macOS' -derivedDataPath .build/SpaceCI \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=
+
       - name: Summarize tests without uploading result bundles
         if: always()
         shell: bash

@@ -1,5 +1,9 @@
 # Publishing Clenvra
 
+For the sandboxed edition, use [Clenvra Space](../../Store/README.md) and its [separate listing](space/listing.md). The DMG instructions and screenshots below apply only to the full edition.
+
+See the [release readiness review](readiness.md) for verification results and outstanding blockers.
+
 Clenvra ships as a signed, notarized download, not through the Mac App Store. The App Store requires the App Sandbox
 and does not allow root helpers (App Review Guidelines 2.4.5); in a sandbox, uninstalling system files, startup and
 extension changes, permissions, developer tool cleanup and Recent Items could not work.

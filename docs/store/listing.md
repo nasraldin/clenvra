@@ -10,7 +10,7 @@ be reused there. Screenshots: `docs/store/screenshots/en` and `…/ar` (2880×18
 
 **Subtitle** (30 max, 30 used): Safe Mac cleaner & uninstaller
 
-**Promotional text** (170 max): Free up space without the worry. Clenvra shows what each file is and why it is safe to remove, moves it to the Trash first, and lets you put it back.
+**Promotional text** (170 max): Find large files, duplicates and caches. Review what to remove and restore files from the Trash in Activity.
 
 **Keywords** (100 max): cleaner,uninstaller,disk space,storage,junk,cache,duplicates,startup items,developer,xcode,privacy
 
@@ -20,10 +20,10 @@ Clenvra keeps your Mac clean, fast and under your control. It finds what takes u
 and removes nothing until you have reviewed it.
 
 SAFE BY DESIGN
-• Everything goes to the Trash first, and Activity lets you put it back.
-• Each file is checked again right before it is removed, so nothing that changed is touched.
+• Activity lets you restore files still in the Trash. Emptying the Trash and clearing recent lists are permanent.
+• Clenvra checks file identity again before moving files to the Trash.
 • Your documents, SSH and signing keys, keychains and iCloud files are protected and never offered for removal.
-• No account, no ads, no tracking: Clenvra works entirely on your Mac.
+• Scans run locally without an account, ads or tracking. Optional app update checks contact external services.
 
 CLEAN UP
 • System junk: app caches, logs, crash reports, installers, old backups and the Trash on every drive.
@@ -54,19 +54,19 @@ Clenvra is a native Mac app for Apple silicon, in English and Arabic, light and 
 
 **العنوان الفرعي** (30 حرفًا كحدّ أقصى): نظّف جهاز Mac وأزل التطبيقات
 
-**النص الترويجي:** وفّر المساحة على جهاز Mac دون قلق. يوضّح لك Clenvra حقيقة كل ملف وسبب أمان حذفه، ثم ينقله إلى سلة المهملات أولًا لتتمكن من استعادته متى شئت.
+**النص الترويجي:** اعثر على الملفات الكبيرة والمكرّرة وملفات التخزين المؤقت. راجع ما تريد حذفه واستعد الملفات من سلة المهملات عبر سجل النشاط.
 
-**الكلمات المفتاحية:** تنظيف,إزالة التطبيقات,مساحة القرص,التخزين,ذاكرة التخزين المؤقت,ملفات مكررة,بدء التشغيل,خصوصية
+**الكلمات المفتاحية:** تنظيف,إزالة التطبيقات,مساحة,تخزين,تكرار,خصوصية
 
 **الوصف:**
 
 يساعدك Clenvra على إبقاء جهاز Mac نظيفًا وسريعًا وتحت سيطرتك الكاملة. فهو يكشف ما يستهلك المساحة، ويشرح لك طبيعة كل عنصر، ولا يحذف شيئًا قبل أن تراجعه بنفسك.
 
 الأمان أولًا
-• يُنقل كل ما تحذفه إلى سلة المهملات أولًا، ويمكنك استعادته من سجل النشاط.
-• يُعاد فحص كل ملف قبل حذفه مباشرة، فلا يُمسّ أي ملف تغيّر منذ مراجعتك.
+• يمكنك استعادة الملفات الموجودة في سلة المهملات من سجل النشاط. لا يمكن التراجع عن إفراغ السلة أو مسح قوائم العناصر الأخيرة.
+• يتحقق Clenvra من هوية الملفات مجددًا قبل نقلها إلى سلة المهملات.
 • تبقى مستنداتك ومفاتيح SSH والتوقيع وسلاسل المفاتيح وملفات iCloud محميةً، ولا تُعرض للحذف أبدًا.
-• لا حساب ولا إعلانات ولا تتبّع، فكل شيء يجري على جهازك فقط.
+• يجري الفحص على جهازك دون حساب أو إعلانات أو تتبّع. يتصل البحث الاختياري عن تحديثات التطبيقات بخدمات خارجية.
 
 التنظيف
 • ملفات النظام غير الضرورية: ذاكرة التخزين المؤقت للتطبيقات، والسجلات، وتقارير الأعطال، وملفات التثبيت، والنسخ الاحتياطية القديمة، وسلة المهملات على كل قرص.

@@ -1,0 +1,700 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		0604B593CE0ACE935723737B /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 18C7FB952E1A268B23DA3882 /* AppIcon.icon */; };
+		137967D9E98846FD4A2E076C /* OpenDirectory.swift in Sources */ = {isa = PBXBuildFile; fileRef = F78BCB77C8C1BAFC10376424 /* OpenDirectory.swift */; };
+		1E93D7604C0638575A7F0F53 /* TreemapLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = F849824E34087B697C6E0B58 /* TreemapLayout.swift */; };
+		23348B18380E58B7E79B13E8 /* SpaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E4B887250CD1D75CAE8247E /* SpaceTests.swift */; };
+		24B36470B9832D7EF11927E7 /* FileEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 250854487FC1384FCE94A582 /* FileEntry.swift */; };
+		2B513F56CCB07573F91BF36D /* SafeWalk.swift in Sources */ = {isa = PBXBuildFile; fileRef = A2D9C0E1D60F7C47AF54A43E /* SafeWalk.swift */; };
+		319E7CDFDB51CB890E503298 /* SafetyRefusal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 204328D5FC96BA4341A8C477 /* SafetyRefusal.swift */; };
+		3239FE60C94EBE1D98C21C23 /* SpaceApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6733A9D9435EF47A8AA6D136 /* SpaceApp.swift */; };
+		3A76194F4FD6B38B57A4301B /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 392AB75DED5826DB0372B6EB /* Localizable.strings */; };
+		4AA1548687B7B465EDB24BFE /* ProtectionPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = AAE8180EF6D031EEAA9B8DA5 /* ProtectionPolicy.swift */; };
+		626F280080E0AD26519E1DE0 /* StorageScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = E08DABA32D629C0171C89C10 /* StorageScanner.swift */; };
+		6D7F1456E75E82E6AA454A4C /* FileSystemError.swift in Sources */ = {isa = PBXBuildFile; fileRef = D28573690F5C785B605A7801 /* FileSystemError.swift */; };
+		6F1E311D10AA9354B80571FE /* StoreScreenshots.swift in Sources */ = {isa = PBXBuildFile; fileRef = E07C42792139F6EA76EA98B9 /* StoreScreenshots.swift */; };
+		7022916C2B45F25BD90429ED /* SpaceModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6184C437F4E74448B4460F28 /* SpaceModel.swift */; };
+		93B87DF4A10359494EAC7C86 /* DuplicateModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5EE9088D84A907D05EBEC4E /* DuplicateModels.swift */; };
+		9D386C29670AE51650A67DFF /* DuplicateFinder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9297CD27C907147AB3DBD026 /* DuplicateFinder.swift */; };
+		A55EC0BEA0503B2E050B00F9 /* StorageSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = F017E45C1CF7DB15A4F1D79C /* StorageSnapshot.swift */; };
+		B035B2FC10F41BF2BA35185A /* FSExecutor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D1B0DDB74AC5B7440006A0C /* FSExecutor.swift */; };
+		D3F46E480B25B873F2A50B30 /* SpaceUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1D014E58E1E6A5FEAE835D6 /* SpaceUITests.swift */; };
+		FCC317C7C87E8F291BD4DEA6 /* PathPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48A250A11E75713F39A06913 /* PathPolicy.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		0C1A820F205ECC4F08432CF3 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5C2107BB6AEE1A46A827A310 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C11D4AE3ADD97D3C9200DA94;
+			remoteInfo = ClenvraSpace;
+		};
+		BF97C7D280DA0AA8B21E49B8 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5C2107BB6AEE1A46A827A310 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C11D4AE3ADD97D3C9200DA94;
+			remoteInfo = ClenvraSpace;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		131A19A75C04C24954985A7F /* ar */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = ar; path = ar.lproj/Localizable.strings; sourceTree = "<group>"; };
+		18C7FB952E1A268B23DA3882 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
+		204328D5FC96BA4341A8C477 /* SafetyRefusal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafetyRefusal.swift; sourceTree = "<group>"; };
+		250854487FC1384FCE94A582 /* FileEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileEntry.swift; sourceTree = "<group>"; };
+		2D1B0DDB74AC5B7440006A0C /* FSExecutor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FSExecutor.swift; sourceTree = "<group>"; };
+		48A250A11E75713F39A06913 /* PathPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PathPolicy.swift; sourceTree = "<group>"; };
+		6184C437F4E74448B4460F28 /* SpaceModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceModel.swift; sourceTree = "<group>"; };
+		6733A9D9435EF47A8AA6D136 /* SpaceApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceApp.swift; sourceTree = "<group>"; };
+		6E4B887250CD1D75CAE8247E /* SpaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceTests.swift; sourceTree = "<group>"; };
+		6EE83EC7894232AA3755862B /* SpaceTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SpaceTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		8206265456834D25B465E481 /* Clenvra Space.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "Clenvra Space.app"; sourceTree = BUILT_PRODUCTS_DIR; };
+		8B9C10237C56128FDB7E4B29 /* SpaceUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = SpaceUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		8F9BCA341DF9337D58954AE9 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		9297CD27C907147AB3DBD026 /* DuplicateFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuplicateFinder.swift; sourceTree = "<group>"; };
+		A1D014E58E1E6A5FEAE835D6 /* SpaceUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceUITests.swift; sourceTree = "<group>"; };
+		A2D9C0E1D60F7C47AF54A43E /* SafeWalk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SafeWalk.swift; sourceTree = "<group>"; };
+		AAE8180EF6D031EEAA9B8DA5 /* ProtectionPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProtectionPolicy.swift; sourceTree = "<group>"; };
+		D28573690F5C785B605A7801 /* FileSystemError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileSystemError.swift; sourceTree = "<group>"; };
+		E07C42792139F6EA76EA98B9 /* StoreScreenshots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StoreScreenshots.swift; sourceTree = "<group>"; };
+		E08DABA32D629C0171C89C10 /* StorageScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageScanner.swift; sourceTree = "<group>"; };
+		F017E45C1CF7DB15A4F1D79C /* StorageSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageSnapshot.swift; sourceTree = "<group>"; };
+		F5EE9088D84A907D05EBEC4E /* DuplicateModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuplicateModels.swift; sourceTree = "<group>"; };
+		F78BCB77C8C1BAFC10376424 /* OpenDirectory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenDirectory.swift; sourceTree = "<group>"; };
+		F849824E34087B697C6E0B58 /* TreemapLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TreemapLayout.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		20FCFC9A32CC32E70136E7A8 /* Tests */ = {
+			isa = PBXGroup;
+			children = (
+				6E4B887250CD1D75CAE8247E /* SpaceTests.swift */,
+				E07C42792139F6EA76EA98B9 /* StoreScreenshots.swift */,
+			);
+			path = Tests;
+			sourceTree = "<group>";
+		};
+		2653F18F0C9608833E019920 /* App */ = {
+			isa = PBXGroup;
+			children = (
+				6733A9D9435EF47A8AA6D136 /* SpaceApp.swift */,
+				6184C437F4E74448B4460F28 /* SpaceModel.swift */,
+				392AB75DED5826DB0372B6EB /* Localizable.strings */,
+			);
+			path = App;
+			sourceTree = "<group>";
+		};
+		31CC8F3270199B3E8EBAA170 /* Duplicates */ = {
+			isa = PBXGroup;
+			children = (
+				9297CD27C907147AB3DBD026 /* DuplicateFinder.swift */,
+				F5EE9088D84A907D05EBEC4E /* DuplicateModels.swift */,
+			);
+			path = Duplicates;
+			sourceTree = "<group>";
+		};
+		45B9B1F7DFDBDC317B8BA819 /* Safety */ = {
+			isa = PBXGroup;
+			children = (
+				48A250A11E75713F39A06913 /* PathPolicy.swift */,
+				AAE8180EF6D031EEAA9B8DA5 /* ProtectionPolicy.swift */,
+				204328D5FC96BA4341A8C477 /* SafetyRefusal.swift */,
+				A2D9C0E1D60F7C47AF54A43E /* SafeWalk.swift */,
+			);
+			path = Safety;
+			sourceTree = "<group>";
+		};
+		53015FE93A3928BC7E168930 /* Clenvra */ = {
+			isa = PBXGroup;
+			children = (
+				8AC1385D975D4567D0F7BE87 /* Resources */,
+			);
+			path = Clenvra;
+			sourceTree = "<group>";
+		};
+		5DE26DE966C88DD1C8C960A7 /* ClenvraKit */ = {
+			isa = PBXGroup;
+			children = (
+				31CC8F3270199B3E8EBAA170 /* Duplicates */,
+				D3BBE9989B6CF86BB69141F8 /* FileSystem */,
+				7C15763697AE76F12403D745 /* Index */,
+				45B9B1F7DFDBDC317B8BA819 /* Safety */,
+				AC7D6F776B38C6C76D35C4DC /* Storage */,
+			);
+			path = ClenvraKit;
+			sourceTree = "<group>";
+		};
+		69C2F283D252A73C21288F81 = {
+			isa = PBXGroup;
+			children = (
+				2653F18F0C9608833E019920 /* App */,
+				CABC002FB39F4DD1B1F78E77 /* clenvra */,
+				20FCFC9A32CC32E70136E7A8 /* Tests */,
+				C660E103CD7569C03E210E24 /* UITests */,
+				B399BE7E339FD061FC9194F8 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		7C15763697AE76F12403D745 /* Index */ = {
+			isa = PBXGroup;
+			children = (
+				E08DABA32D629C0171C89C10 /* StorageScanner.swift */,
+				F017E45C1CF7DB15A4F1D79C /* StorageSnapshot.swift */,
+			);
+			path = Index;
+			sourceTree = "<group>";
+		};
+		8AC1385D975D4567D0F7BE87 /* Resources */ = {
+			isa = PBXGroup;
+			children = (
+				18C7FB952E1A268B23DA3882 /* AppIcon.icon */,
+			);
+			path = Resources;
+			sourceTree = "<group>";
+		};
+		9C45C0F8B5D6EAD4AFE08FEB /* ClenvraKit */ = {
+			isa = PBXGroup;
+			children = (
+				F44CDCDD1A060FE3CEBE235E /* Sources */,
+			);
+			path = ClenvraKit;
+			sourceTree = "<group>";
+		};
+		AC7D6F776B38C6C76D35C4DC /* Storage */ = {
+			isa = PBXGroup;
+			children = (
+				F849824E34087B697C6E0B58 /* TreemapLayout.swift */,
+			);
+			path = Storage;
+			sourceTree = "<group>";
+		};
+		B399BE7E339FD061FC9194F8 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				8206265456834D25B465E481 /* Clenvra Space.app */,
+				6EE83EC7894232AA3755862B /* SpaceTests.xctest */,
+				8B9C10237C56128FDB7E4B29 /* SpaceUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		C660E103CD7569C03E210E24 /* UITests */ = {
+			isa = PBXGroup;
+			children = (
+				A1D014E58E1E6A5FEAE835D6 /* SpaceUITests.swift */,
+			);
+			path = UITests;
+			sourceTree = "<group>";
+		};
+		CABC002FB39F4DD1B1F78E77 /* clenvra */ = {
+			isa = PBXGroup;
+			children = (
+				53015FE93A3928BC7E168930 /* Clenvra */,
+				D38D13DFF17F0CEF6238CAE1 /* Packages */,
+			);
+			name = clenvra;
+			path = ..;
+			sourceTree = "<group>";
+		};
+		D38D13DFF17F0CEF6238CAE1 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				9C45C0F8B5D6EAD4AFE08FEB /* ClenvraKit */,
+			);
+			path = Packages;
+			sourceTree = "<group>";
+		};
+		D3BBE9989B6CF86BB69141F8 /* FileSystem */ = {
+			isa = PBXGroup;
+			children = (
+				250854487FC1384FCE94A582 /* FileEntry.swift */,
+				D28573690F5C785B605A7801 /* FileSystemError.swift */,
+				2D1B0DDB74AC5B7440006A0C /* FSExecutor.swift */,
+				F78BCB77C8C1BAFC10376424 /* OpenDirectory.swift */,
+			);
+			path = FileSystem;
+			sourceTree = "<group>";
+		};
+		F44CDCDD1A060FE3CEBE235E /* Sources */ = {
+			isa = PBXGroup;
+			children = (
+				5DE26DE966C88DD1C8C960A7 /* ClenvraKit */,
+			);
+			path = Sources;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		037EAB3A51521DF85869A255 /* SpaceTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 6BFA9F28E243F1AAFE71D9D7 /* Build configuration list for PBXNativeTarget "SpaceTests" */;
+			buildPhases = (
+				92562434520DE46293914C43 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				B7F21360F43A2317240E65B4 /* PBXTargetDependency */,
+			);
+			name = SpaceTests;
+			packageProductDependencies = (
+			);
+			productName = SpaceTests;
+			productReference = 6EE83EC7894232AA3755862B /* SpaceTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		186C5EDFADD26052CDA5C22B /* SpaceUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C73B932CF2D841CC0793D0FA /* Build configuration list for PBXNativeTarget "SpaceUITests" */;
+			buildPhases = (
+				7BAFC252FB633C6497708370 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				5C8F471BA2662CA9221B0F7D /* PBXTargetDependency */,
+			);
+			name = SpaceUITests;
+			packageProductDependencies = (
+			);
+			productName = SpaceUITests;
+			productReference = 8B9C10237C56128FDB7E4B29 /* SpaceUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		C11D4AE3ADD97D3C9200DA94 /* ClenvraSpace */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 58CCFEAD0C7A382874CC3C1F /* Build configuration list for PBXNativeTarget "ClenvraSpace" */;
+			buildPhases = (
+				DDBD06B8B70AC5AD2F132FB6 /* Sources */,
+				511700042D9EFD10001DC5AB /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = ClenvraSpace;
+			packageProductDependencies = (
+			);
+			productName = ClenvraSpace;
+			productReference = 8206265456834D25B465E481 /* Clenvra Space.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		5C2107BB6AEE1A46A827A310 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 2730;
+				TargetAttributes = {
+					037EAB3A51521DF85869A255 = {
+						DevelopmentTeam = CZU6ZC4LYQ;
+					};
+					186C5EDFADD26052CDA5C22B = {
+						DevelopmentTeam = CZU6ZC4LYQ;
+						TestTargetID = C11D4AE3ADD97D3C9200DA94;
+					};
+					C11D4AE3ADD97D3C9200DA94 = {
+						DevelopmentTeam = CZU6ZC4LYQ;
+					};
+				};
+			};
+			buildConfigurationList = B4CC25286205BCF40634656B /* Build configuration list for PBXProject "ClenvraSpace" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				ar,
+				en,
+			);
+			mainGroup = 69C2F283D252A73C21288F81;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = B399BE7E339FD061FC9194F8 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				C11D4AE3ADD97D3C9200DA94 /* ClenvraSpace */,
+				037EAB3A51521DF85869A255 /* SpaceTests */,
+				186C5EDFADD26052CDA5C22B /* SpaceUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		511700042D9EFD10001DC5AB /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0604B593CE0ACE935723737B /* AppIcon.icon in Resources */,
+				3A76194F4FD6B38B57A4301B /* Localizable.strings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		7BAFC252FB633C6497708370 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D3F46E480B25B873F2A50B30 /* SpaceUITests.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		92562434520DE46293914C43 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				23348B18380E58B7E79B13E8 /* SpaceTests.swift in Sources */,
+				6F1E311D10AA9354B80571FE /* StoreScreenshots.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DDBD06B8B70AC5AD2F132FB6 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				9D386C29670AE51650A67DFF /* DuplicateFinder.swift in Sources */,
+				93B87DF4A10359494EAC7C86 /* DuplicateModels.swift in Sources */,
+				B035B2FC10F41BF2BA35185A /* FSExecutor.swift in Sources */,
+				24B36470B9832D7EF11927E7 /* FileEntry.swift in Sources */,
+				6D7F1456E75E82E6AA454A4C /* FileSystemError.swift in Sources */,
+				137967D9E98846FD4A2E076C /* OpenDirectory.swift in Sources */,
+				FCC317C7C87E8F291BD4DEA6 /* PathPolicy.swift in Sources */,
+				4AA1548687B7B465EDB24BFE /* ProtectionPolicy.swift in Sources */,
+				2B513F56CCB07573F91BF36D /* SafeWalk.swift in Sources */,
+				319E7CDFDB51CB890E503298 /* SafetyRefusal.swift in Sources */,
+				3239FE60C94EBE1D98C21C23 /* SpaceApp.swift in Sources */,
+				7022916C2B45F25BD90429ED /* SpaceModel.swift in Sources */,
+				626F280080E0AD26519E1DE0 /* StorageScanner.swift in Sources */,
+				A55EC0BEA0503B2E050B00F9 /* StorageSnapshot.swift in Sources */,
+				1E93D7604C0638575A7F0F53 /* TreemapLayout.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		5C8F471BA2662CA9221B0F7D /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C11D4AE3ADD97D3C9200DA94 /* ClenvraSpace */;
+			targetProxy = 0C1A820F205ECC4F08432CF3 /* PBXContainerItemProxy */;
+		};
+		B7F21360F43A2317240E65B4 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C11D4AE3ADD97D3C9200DA94 /* ClenvraSpace */;
+			targetProxy = BF97C7D280DA0AA8B21E49B8 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin PBXVariantGroup section */
+		392AB75DED5826DB0372B6EB /* Localizable.strings */ = {
+			isa = PBXVariantGroup;
+			children = (
+				131A19A75C04C24954985A7F /* ar */,
+				8F9BCA341DF9337D58954AE9 /* en */,
+			);
+			name = Localizable.strings;
+			sourceTree = "<group>";
+		};
+/* End PBXVariantGroup section */
+
+/* Begin XCBuildConfiguration section */
+		3665E49E32BC0D42B14EF343 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.nasraldin.clenvra.space.uitests;
+				SDKROOT = macosx;
+				TEST_TARGET_NAME = ClenvraSpace;
+			};
+			name = Debug;
+		};
+		3F6450CEEE5FA181FD99F234 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Space.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Nasr Aldin";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.nasraldin.clenvra.space;
+				PRODUCT_MODULE_NAME = ClenvraSpace;
+				PRODUCT_NAME = "Clenvra Space";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) CLENVRA_SPACE";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Release;
+		};
+		43686C6A722BAD16C46E4968 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.nasraldin.clenvra.space.uitests;
+				SDKROOT = macosx;
+				TEST_TARGET_NAME = ClenvraSpace;
+			};
+			name = Release;
+		};
+		65FB861481008A9A3693FB24 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 2;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				DEVELOPMENT_TEAM = CZU6ZC4LYQ;
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		A490C34C33DCDADFB612E05F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Space.entitlements;
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_APP_SANDBOX = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				ENABLE_USER_SELECTED_FILES = readonly;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "© 2026 Nasr Aldin";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.nasraldin.clenvra.space;
+				PRODUCT_MODULE_NAME = ClenvraSpace;
+				PRODUCT_NAME = "Clenvra Space";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) CLENVRA_SPACE";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+			};
+			name = Debug;
+		};
+		D1A17CFA4032D44C8C573F5E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.nasraldin.clenvra.space.tests;
+				SDKROOT = macosx;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Clenvra Space.app/Contents/MacOS/Clenvra Space";
+			};
+			name = Debug;
+		};
+		D1E80CEB5BCA7F6CD4B87968 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 2;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				DEVELOPMENT_TEAM = CZU6ZC4LYQ;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MARKETING_VERSION = 1.0.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_TREAT_WARNINGS_AS_ERRORS = YES;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		D2D19757B8183B43E9FC1E36 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				COMBINE_HIDPI_IMAGES = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@loader_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.nasraldin.clenvra.space.tests;
+				SDKROOT = macosx;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/Clenvra Space.app/Contents/MacOS/Clenvra Space";
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		58CCFEAD0C7A382874CC3C1F /* Build configuration list for PBXNativeTarget "ClenvraSpace" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A490C34C33DCDADFB612E05F /* Debug */,
+				3F6450CEEE5FA181FD99F234 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		6BFA9F28E243F1AAFE71D9D7 /* Build configuration list for PBXNativeTarget "SpaceTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D1A17CFA4032D44C8C573F5E /* Debug */,
+				D2D19757B8183B43E9FC1E36 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		B4CC25286205BCF40634656B /* Build configuration list for PBXProject "ClenvraSpace" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D1E80CEB5BCA7F6CD4B87968 /* Debug */,
+				65FB861481008A9A3693FB24 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		C73B932CF2D841CC0793D0FA /* Build configuration list for PBXNativeTarget "SpaceUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				3665E49E32BC0D42B14EF343 /* Debug */,
+				43686C6A722BAD16C46E4968 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 5C2107BB6AEE1A46A827A310 /* Project object */;
+}

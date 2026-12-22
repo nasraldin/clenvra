@@ -1,0 +1,91 @@
+name: ClenvraSpace
+options:
+  xcodeVersion: "27.3"
+  minimumXcodeGenVersion: "2.49.1"
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    DEVELOPMENT_TEAM: CZU6ZC4LYQ
+    GENERATE_INFOPLIST_FILE: YES
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    MARKETING_VERSION: "1.0.0"
+    CURRENT_PROJECT_VERSION: 2
+targets:
+  ClenvraSpace:
+    platform: macOS
+    type: application
+    productName: Clenvra Space
+    sources:
+      - App
+      - path: ../Clenvra/Resources/AppIcon.icon
+        type: file
+        buildPhase: resources
+      - path: ../Packages/ClenvraKit/Sources/ClenvraKit
+        includes:
+          - Duplicates/*.swift
+          - FileSystem/FSExecutor.swift
+          - FileSystem/OpenDirectory.swift
+          - FileSystem/FileEntry.swift
+          - FileSystem/FileSystemError.swift
+          - Index/StorageScanner.swift
+          - Index/StorageSnapshot.swift
+          - Safety/PathPolicy.swift
+          - Safety/ProtectionPolicy.swift
+          - Safety/SafeWalk.swift
+          - Safety/SafetyRefusal.swift
+          - Storage/TreemapLayout.swift
+    settings:
+      base:
+        PRODUCT_NAME: Clenvra Space
+        PRODUCT_MODULE_NAME: ClenvraSpace
+        PRODUCT_BUNDLE_IDENTIFIER: com.nasraldin.clenvra.space
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_USER_SELECTED_FILES: readonly
+        CODE_SIGN_ENTITLEMENTS: Space.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+        INFOPLIST_KEY_NSHumanReadableCopyright: © 2026 Nasr Aldin
+        SWIFT_EMIT_LOC_STRINGS: YES
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: $(inherited) CLENVRA_SPACE
+  SpaceTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [Tests]
+    dependencies:
+      - target: ClenvraSpace
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nasraldin.clenvra.space.tests
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Clenvra Space.app/Contents/MacOS/Clenvra Space
+        BUNDLE_LOADER: $(TEST_HOST)
+  SpaceUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources: [UITests]
+    dependencies:
+      - target: ClenvraSpace
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nasraldin.clenvra.space.uitests
+        TEST_TARGET_NAME: ClenvraSpace
+schemes:
+  SpaceUI:
+    build:
+      targets:
+        ClenvraSpace: all
+    test:
+      targets: [SpaceUITests]
+  ClenvraSpace:
+    build:
+      targets:
+        ClenvraSpace: all
+    test:
+      targets: [SpaceTests]
+    archive:
+      config: Release
