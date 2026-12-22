@@ -91,7 +91,13 @@ enum OverviewSearchIndex {
         case .overview: []
         case .cleanup: ["cache", "caches", "junk", "logs", "crash reports", "installers", "browser", "cookies"]
         case .developer: ["xcode", "derived data", "simulator", "build", "node_modules", "package cache", "junk"]
-        case .developerTools: ["npm", "pnpm", "yarn", "homebrew", "docker", "cargo", "pip", "tools"]
+        case .virtualMachines:
+            [
+                "vm", "vms", "tart", "lima", "utm", "parallels", "vmware", "virtualbox", "colima", "podman", "orbstack",
+                "qemu",
+            ]
+        case .developerTools:
+            ["runtime", "platform", "simulator", "npm", "pnpm", "yarn", "homebrew", "docker", "cargo", "pip", "tools"]
         case .largeFiles: ["large", "old", "big files", "clutter"]
         case .downloads: ["downloads", "installers", "dmg", "clutter"]
         case .otherClutter: ["screenshots", "screen recordings", "other", "clutter"]

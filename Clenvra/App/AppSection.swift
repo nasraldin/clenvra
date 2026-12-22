@@ -7,6 +7,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     case cleanup
     case developer
     case developerTools
+    case virtualMachines
     case largeFiles
     case downloads
     case duplicates
@@ -48,7 +49,8 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     var group: Group {
         switch self {
         case .overview: .summary
-        case .cleanup, .developer, .developerTools, .largeFiles, .downloads, .duplicates, .similarPhotos,
+        case .cleanup, .developer, .developerTools, .virtualMachines, .largeFiles, .downloads, .duplicates,
+            .similarPhotos,
             .otherClutter, .recentItems, .appRecentItems:
             .cleanUp
         case .storage, .disks: .storage
@@ -65,6 +67,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .cleanup: "System Junk"
         case .developer: "Developer Junk"
         case .developerTools: "Developer Tools"
+        case .virtualMachines: "Virtual Machines"
         case .largeFiles: "Large & Old Files"
         case .downloads: "Downloads"
         case .duplicates: "Duplicates"
@@ -93,6 +96,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .cleanup: "sparkles"
         case .developer: "hammer"
         case .developerTools: "terminal"
+        case .virtualMachines: "desktopcomputer"
         case .largeFiles: "doc.badge.clock"
         case .downloads: "arrow.down.circle"
         case .duplicates: "plus.square.on.square"

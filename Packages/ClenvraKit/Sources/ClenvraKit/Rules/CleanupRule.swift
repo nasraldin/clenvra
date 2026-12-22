@@ -60,6 +60,7 @@ public struct Age: Sendable, Hashable, Codable {
 
 /// What inside the root is offered.
 public enum Selection: Sendable, Hashable {
+    case temporaryXcodeCaches
     /// Each direct child of the root is one item (e.g. one cache folder per app), except names that more
     /// specific rules own. When `minimumAge` is specified, items modified more recently are left alone.
     case children(excluding: Set<String> = [], minimumAge: Age? = nil)

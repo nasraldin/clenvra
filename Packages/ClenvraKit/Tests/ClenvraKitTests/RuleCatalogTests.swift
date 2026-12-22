@@ -20,6 +20,7 @@ struct RuleCatalogTests {
             let root = rule.root.path(home: home)
             let samples: [String] =
                 switch rule.selection {
+                case .temporaryXcodeCaches: [root + "/sample/CompilationCache.noindex"]
                 case .children: [root + "/com.vendor.sample"]
                 case .named(let names): names.map { root + "/" + $0 }
                 case .files(let extensions, _, _): extensions.map { root + "/sample." + $0 }

@@ -12,6 +12,8 @@ public struct ToolStorage: Sendable, Hashable, Identifiable {
     public let location: String?
     /// Allocated bytes, measured or reported by the tool; `nil` when unknown.
     public let size: Int64?
+    public var lastUsed: Date?
+    public var olderRuntime = false
     /// The tool's own command; `nil` when only visibility is offered.
     public let cleanup: ToolCleanupAction?
     /// Short plain explanation of what the command does or what is lost (localized).
@@ -120,7 +122,7 @@ extension ToolStorage {
     public static func == (lhs: ToolStorage, rhs: ToolStorage) -> Bool {
         lhs.id == rhs.id && lhs.tool.key == rhs.tool.key && lhs.category == rhs.category
             && lhs.location == rhs.location && lhs.size == rhs.size && lhs.cleanup == rhs.cleanup
-            && lhs.note?.key == rhs.note?.key
+            && lhs.note?.key == rhs.note?.key && lhs.lastUsed == rhs.lastUsed && lhs.olderRuntime == rhs.olderRuntime
     }
 
     public func hash(into hasher: inout Hasher) {

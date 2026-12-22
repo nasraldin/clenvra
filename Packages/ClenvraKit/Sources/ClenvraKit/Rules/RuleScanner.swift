@@ -15,6 +15,9 @@ public enum RuleScanner {
         let found: FoundItems
         do {
             switch rule.selection {
+            case .temporaryXcodeCaches:
+                found = try await temporaryCaches(
+                    root: rootPath, cutoff: now.addingTimeInterval(-3600), executor: executor)
             case .children(let excluded, let minimumAge):
                 let cutoff = minimumAge.map { now.addingTimeInterval(-$0.seconds) }
                 found = try await children(of: rootPath, cutoff: cutoff, executor: executor) { !excluded.contains($0) }

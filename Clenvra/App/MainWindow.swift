@@ -163,7 +163,17 @@ struct MainWindow: View {
                 section: .developer, session: environment.developerSession,
                 introduction:
                     "Find Xcode data, simulators, package caches and build folders in your projects. Your tools rebuild them when needed.",
-                exclude: { environment.exclude($0) })
+                exclude: { environment.exclude($0) }
+            )
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let tools = environment.toolSession {
+                    DeveloperInventory(session: tools, scan: environment.developerSession) {
+                        selection = .developerTools
+                    }
+                }
+            }
+        case .virtualMachines:
+            VirtualMachinesView(home: environment.home)
         case .developerTools:
             DeveloperToolsView(session: environment.toolSession)
         case .storage:

@@ -72,6 +72,11 @@ public enum ToolAdapters {
             detection: .folder, cleanup: (["nuget", "locals", "all", "--clear"], .safe),
             note: "Removes NuGet's package and download caches. Packages are downloaded again on the next restore."),
         PathToolAdapter(
+            id: "go-build", rowID: "go.buildCache", tool: "Go build cache", executable: "go",
+            location: .probe(["env", "GOCACHE"], fallback: ["Library/Caches/go-build"]),
+            cleanup: (["clean", "-cache"], .safe),
+            note: "Clears compiled packages. Go rebuilds them when needed."),
+        PathToolAdapter(
             id: "go", rowID: "go.modcache", tool: "Go modules", executable: "go",
             location: .probe(["env", "GOMODCACHE"]),
             cleanup: (["clean", "-modcache"], .review),
@@ -102,6 +107,10 @@ public enum ToolAdapters {
         AndroidAdapter(),
         OllamaAdapter(),
         LMStudioAdapter(),
+        PathToolAdapter(
+            id: "ltx-local", rowID: "ltx-local.models", tool: "LTX-Local models", executable: nil,
+            location: .home(["Library/Application Support/LTX-Local/models"]), category: .aiModels, cleanup: nil,
+            note: "Manage downloaded models in LTX-Local. Generated outputs are excluded."),
         HuggingFaceAdapter(),
     ]
 }
@@ -217,7 +226,7 @@ private func both<A, B>(_ first: A?, _ second: B?) -> (A, B)? {
 }
 
 /// Parses tool JSON leniently, so one odd field drops only that value, never the whole row or the scan.
-private enum LenientJSON {
+enum LenientJSON {
     static func object(_ text: some StringProtocol) -> [String: Any]? {
         guard let data = String(text).data(using: .utf8) else { return nil }
         return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
@@ -309,7 +318,14 @@ struct SimulatorAdapter: ToolAdapter {
     /// nothing else (such as `all` or an option) can ever reach the command line.
     static func parseRuntimes(_ output: String, xcrun: String = "/usr/bin/xcrun") -> [ToolStorage] {
         guard let runtimes = LenientJSON.object(output) else { return [] }
-        return runtimes.keys.sorted().compactMap { key in
+        let versions = runtimes.values.compactMap { value -> (String, String)? in
+            guard let runtime = value as? [String: Any], let identifier = runtime["runtimeIdentifier"] as? String,
+                let version = runtime["version"] as? String, runtime["state"] as? String == "Ready",
+                let platform = identifier.split(separator: ".").last?.split(separator: "-").first
+            else { return nil }
+            return (String(platform), version)
+        }
+        return runtimes.keys.sorted().compactMap { key -> ToolStorage? in
             guard let runtime = runtimes[key] as? [String: Any] else { return nil }
             let platform = (runtime["runtimeIdentifier"] as? String)
                 .flatMap { $0.split(separator: ".").last?.split(separator: "-").first }
@@ -328,11 +344,18 @@ struct SimulatorAdapter: ToolAdapter {
                 note =
                     "Needed only to run apps on \(label). Xcode can download it again. Simulators using it are shut down first."
             }
-            return ToolStorage(
+            var row = ToolStorage(
                 id: "simulators.runtime.\(key)",
                 tool: name.isEmpty ? LocalizedStringResource("Simulator runtime") : "\(name) Simulator runtime",
                 category: .simulators, location: runtime["path"] as? String,
                 size: LenientJSON.int64(runtime["sizeBytes"]), cleanup: cleanup, note: note)
+            if let date = runtime["lastUsedAt"] as? String { row.lastUsed = ISO8601DateFormatter().date(from: date) }
+            if let version = runtime["version"] as? String {
+                row.olderRuntime = versions.contains {
+                    $0.0 == platform && version.compare($0.1, options: .numeric) == .orderedAscending
+                }
+            }
+            return row
         }
     }
 
@@ -373,8 +396,8 @@ struct ContainerEngineAdapter: ToolAdapter {
                 risk: .review, note: "Removes dangling images only: untagged layers that no image or container uses."),
             Row(
                 type: "Build Cache", id: "docker.buildCache", tool: "Docker build cache",
-                prune: ["builder", "prune", "-f"], risk: .safe,
-                note: "Removes the build cache. Later builds may take longer."),
+                prune: ["builder", "prune", "--all", "-f"], risk: .safe,
+                note: "Removes all unused build cache. Later builds may take longer."),
         ])
 
     static let podman = ContainerEngineAdapter(

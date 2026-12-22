@@ -60,7 +60,10 @@ public final class ToolStorageSession {
                     (index, await adapter.inspect(locator: locator, runner: runner, home: home))
                 }
             }
-            for await result in group { found.append(result) }
+            for await result in group {
+                found.append(result)
+                rows = found.sorted { $0.index < $1.index }.flatMap(\.rows)
+            }
         }
         rows = found.sorted { $0.index < $1.index }.flatMap(\.rows)
         // A tool that is gone, or no longer offers a command, cannot stay checked.

@@ -90,7 +90,7 @@ extension CleanupCategory {
         case .custom: "Your Rules"
         case .aiModels: "AI Models"
         case .xcode: "Xcode"
-        case .simulators: "Simulators"
+        case .simulators: "Simulator caches"
         case .packageCaches: "Package Caches"
         case .projectArtifacts: "Project Build Folders"
         case .ideCaches: "Editor Caches"
@@ -119,7 +119,7 @@ extension CleanupCategory {
         case .custom: "Folders you added in Settings. Always check them before removing."
         case .aiModels: "Downloaded AI models. You can download them again, but they are large."
         case .xcode: "Build data and device support files. Xcode recreates them; the next build is slower."
-        case .simulators: "Simulator caches and devices that no longer have a runtime."
+        case .simulators: "Temporary CoreSimulator files. Review installed platforms separately in Developer Tools."
         case .packageCaches: "Downloaded packages kept by package managers. They are downloaded again when needed."
         case .projectArtifacts:
             "Dependencies and build output inside your projects. Reinstall or rebuild to get them back."

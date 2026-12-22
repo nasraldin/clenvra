@@ -304,7 +304,8 @@ struct ToolAdaptersTests {
         #expect(
             rows[1].cleanup?.command
                 == Command(
-                    executable: fixture.tool("docker"), arguments: ["builder", "prune", "-f"], timeout: .seconds(600)))
+                    executable: fixture.tool("docker"), arguments: ["builder", "prune", "--all", "-f"],
+                    timeout: .seconds(600)))
         #expect(rows[1].cleanup?.risk == .safe)
         #expect(
             runner.commands
@@ -847,7 +848,7 @@ struct ToolAdaptersTests {
         let probes: [(String, [String])] = [
             ("npm", ["config", "get", "cache"]), ("pnpm", ["store", "path"]), ("yarn", ["cache", "dir"]),
             ("brew", ["--cache"]), ("uv", ["cache", "dir"]), ("pip3", ["cache", "dir"]),
-            ("go", ["env", "GOMODCACHE"]),
+            ("go", ["env", "GOMODCACHE"]), ("go", ["env", "GOCACHE"]),
         ]
         for (tool, arguments) in probes {
             runner.stub(fixture.tool(tool), arguments, stdout: try fixture.fill("caches/\(tool)") + "\n")
@@ -868,7 +869,7 @@ struct ToolAdaptersTests {
         #expect(rows.count >= 25)
         #expect(Set(rows.map(\.id)).count == rows.count)
         let actions = rows.compactMap(\.cleanup)
-        #expect(actions.count == 18)
+        #expect(actions.count == 19)
         let forbidden = ["volume", "--volumes", "system prune", "rm ", "delete", "erase", "kill", "stop"]
         for action in actions {
             #expect(action.command.executable.hasPrefix("/"))

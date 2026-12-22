@@ -189,6 +189,10 @@ public enum RuleCatalog {
     static let xcode: [CleanupRule] =
         [
             CleanupRule(
+                id: "xcode.temporaryCaches", category: .xcode, root: .absolute("/private/tmp"),
+                selection: .temporaryXcodeCaches, risk: .review, action: .moveToTrash,
+                ownership: .fixed(xcodeBundleIdentifier)),
+            CleanupRule(
                 id: "xcode.derivedData", category: .xcode, root: .home("Library/Developer/Xcode/DerivedData"),
                 selection: .children(), risk: .safe, action: .moveToTrash, ownership: .fixed(xcodeBundleIdentifier)),
             CleanupRule(

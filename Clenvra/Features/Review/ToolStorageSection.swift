@@ -59,7 +59,7 @@ struct DeveloperToolsView: View {
                     }
                     .keyboardShortcut("r", modifiers: .command)
                     .help(Text("Check your tools again (⌘R)"))
-                    .disabled(session.phase == .inspecting)
+                    .disabled(session.phase != .idle && session.phase != .ready)
                 }
                 ToolbarItem {
                     ExpandAllButton(
@@ -173,7 +173,7 @@ struct ToolStorageSection: View {
     }
 
     private var isBusy: Bool {
-        if case .running = session.phase { true } else { false }
+        session.phase != .ready
     }
 
     private var shownRows: [ToolStorage] { session.rows.filter { $0.matches(query) } }
@@ -239,7 +239,7 @@ private struct ToolGroupHeader: View {
             Image(systemName: category.symbol)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
-            Text(category.title)
+            Text(category == .simulators ? LocalizedStringResource("Simulator platforms and devices") : category.title)
                 .font(.headline)
             Text("\(rows.count) items")
                 .foregroundStyle(.secondary)
@@ -281,6 +281,10 @@ private struct ToolRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.tool)
+                if row.olderRuntime { Text("Older installed version").font(.caption).foregroundStyle(.secondary) }
+                if let date = row.lastUsed {
+                    Text("Last used \(date, format: .relative(presentation: .numeric))").font(.caption)
+                }
                 if let note = row.note {
                     Text(note).font(.callout).foregroundStyle(.secondary)
                 }
@@ -307,7 +311,7 @@ private struct ToolRow: View {
 }
 
 /// Shows exactly what will run and that it cannot be undone.
-private struct ConfirmToolCleanupSheet: View {
+struct ConfirmToolCleanupSheet: View {
     let row: ToolStorage
     let confirm: () -> Void
 
@@ -349,7 +353,7 @@ private struct ConfirmToolCleanupSheet: View {
     }
 }
 
-private struct ToolRunResultSheet: View {
+struct ToolRunResultSheet: View {
     let run: ToolStorageSession.Run
 
     @Environment(\.dismiss) private var dismiss

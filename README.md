@@ -54,6 +54,14 @@ Clenvra supports light and dark appearances, keyboard shortcuts, VoiceOver label
 
 [English screenshots](docs/store/screenshots/en) · [لقطات الشاشة بالعربية](docs/store/screenshots/ar)
 
+### Developer storage
+
+**Developer → Junk → Scan** also checks tool-managed storage. Installed simulator platforms come from Xcode’s `simctl`. “Older” means a newer version of that platform is installed. An older version may still be needed for testing. Removal requires confirmation and uses the runtime UUID. The separate Simulator caches category contains temporary files.
+
+**Developer → Tools** shows package managers, Go build cache, Docker build cache and model storage. Docker cleanup prunes all unused build cache in the selected Docker context. Tool commands bypass the Trash. Recognized Xcode caches under `/private/tmp` appear in Junk for review after an hour of inactivity.
+
+**Virtual Machines → Scan** checks common VM locations. Add Folder checks the direct children of another location. Tart and Lima report live status when their command-line tools are available. Other disks and bundles may have unknown status. Modification time is not a last-use date. APFS clones may share blocks, so allocated sizes can overstate space freed. Review offers a command to copy for stopped local Tart and Lima machines. Clenvra never runs it. Use the VM manager for other providers.
+
 ## Before you clean
 
 **Review the checkboxes.** Similar Photos preselects suggestions, including photos it considers blurry or dark. Use **Choose Photos → Clear Selection** to start with an empty selection.
