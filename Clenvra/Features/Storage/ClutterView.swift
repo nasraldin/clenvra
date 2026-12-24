@@ -41,9 +41,9 @@ struct ClutterView: View {
             }
     }
 
-    private var page: some View {
-        VStack(spacing: 0) {
-            HStack {
+    private func filterBar(compact: Bool) -> some View {
+        HStack(spacing: 8) {
+            let groupingPicker =
                 Picker(selection: $grouping) {
                     Text("Kind").tag(ClutterGrouping.kind)
                     Text("Age").tag(ClutterGrouping.age)
@@ -51,52 +51,66 @@ struct ClutterView: View {
                 } label: {
                     Text("Group by")
                 }
-                .pickerStyle(.segmented)
-                .fixedSize()
-                .visibleLabel("Group by")
-
-                Picker(selection: $age) {
-                    ForEach(AgeFilter.allCases, id: \.self) { Text($0.title).tag($0) }
-                } label: {
-                    Text("Age")
+            Group {
+                if compact {
+                    groupingPicker.pickerStyle(.menu)
+                } else {
+                    groupingPicker.pickerStyle(.segmented)
                 }
-                .fixedSize()
-                .accessibilityIdentifier("downloads.age")
-                .visibleLabel("Age")
-
-                Picker(selection: $minimumSize) {
-                    ForEach(SizeFilter.allCases, id: \.self) { Text($0.title).tag($0) }
-                } label: {
-                    Text("Size")
-                }
-                .fixedSize()
-                .accessibilityIdentifier("downloads.size")
-                .visibleLabel("Size")
-
-                Spacer()
             }
-            .font(.callout)
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            HStack {
-                if source == .screenshots, let folder = session.screenshotsPath {
-                    Text("Screenshots folder:")
-                        .foregroundStyle(.secondary)
-                    PathText(path: folder)
-                }
-                Spacer()
-                Button {
-                    session.setSelection(
-                        Set(groups.flatMap(\.items).filter(\.item.isSelectable).map(\.id)).union(session.selection))
-                } label: {
-                    Text("Select All Shown")
-                }
-                .disabled(groups.isEmpty)
-                .help(Text("Select every file the filters show"))
+            .visibleLabel("Group by")
+            .fixedSize()
+
+            Picker(selection: $age) {
+                ForEach(AgeFilter.allCases, id: \.self) { Text($0.title).tag($0) }
+            } label: {
+                Text("Age")
+            }
+            .accessibilityIdentifier("downloads.age")
+            .visibleLabel("Age")
+            .fixedSize()
+
+            Picker(selection: $minimumSize) {
+                ForEach(SizeFilter.allCases, id: \.self) { Text($0.title).tag($0) }
+            } label: {
+                Text("Size")
+            }
+            .accessibilityIdentifier("downloads.size")
+            .visibleLabel("Size")
+            .fixedSize()
+
+            Spacer(minLength: 4)
+            Button {
+                session.setSelection(
+                    Set(groups.flatMap(\.items).filter(\.item.isSelectable).map(\.id)).union(session.selection))
+            } label: {
+                Text("Select All Shown")
+            }
+            .disabled(groups.isEmpty)
+            .help(Text("Select every file the filters show"))
+            .fixedSize()
+        }
+    }
+
+    private var page: some View {
+        VStack(spacing: 0) {
+            ViewThatFits(in: .horizontal) {
+                filterBar(compact: false)
+                filterBar(compact: true)
             }
             .font(.callout)
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
+            if source == .screenshots, let folder = session.screenshotsPath {
+                HStack {
+                    Text("Screenshots folder:").foregroundStyle(.secondary)
+                    PathText(path: folder)
+                    Spacer()
+                }
+                .font(.callout)
+                .padding(.horizontal, 16)
+                .padding(.bottom, 8)
+            }
             if age == .custom {
                 HStack {
                     DatePicker(selection: $customFrom, in: ...customTo, displayedComponents: .date) {

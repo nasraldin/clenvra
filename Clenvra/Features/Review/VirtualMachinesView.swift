@@ -84,17 +84,12 @@ struct VirtualMachinesView: View {
                     }
                 }
             } else {
-                ContentUnavailableView {
-                    Label("Virtual Machines", systemImage: "desktopcomputer")
-                } description: {
-                    Text(
-                        scanned
-                            ? "No machines found in accessible locations. Choose a folder containing virtual machines."
-                            : "Check common locations for Tart, Lima, UTM, Parallels, VMware Fusion, VirtualBox and container disks."
-                    )
-                } actions: {
-                    Button("Scan", action: scan).buttonStyle(.borderedProminent)
-                }
+                ScanPrompt(
+                    section: .virtualMachines,
+                    description: scanned
+                        ? "No machines found in accessible locations. Choose a folder containing virtual machines."
+                        : "Check common locations for Tart, Lima, UTM, Parallels, VMware Fusion, VirtualBox and container disks.",
+                    action: scan)
             }
         }
         .pageSearch(text: $query, prompt: "Search Machines or Providers", section: .virtualMachines)

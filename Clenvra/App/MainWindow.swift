@@ -2,6 +2,7 @@ import ClenvraKit
 import SwiftUI
 
 struct MainWindow: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var selection: AppSection?
     let environment: AppEnvironment
 
@@ -28,7 +29,7 @@ struct MainWindow: View {
                                 Section {
                                     rows(in: group)
                                 } header: {
-                                    Text(title)
+                                    Text(title).font(.callout.weight(.semibold))
                                 }
                             } else {
                                 Section {
@@ -39,6 +40,9 @@ struct MainWindow: View {
                     }
                 }
             }
+            .listStyle(.sidebar)
+            .environment(\.defaultMinListRowHeight, 23)
+            .tint(Color.instrument)
             .toolbar(removing: .sidebarToggle)
             // The sidebar never gives up width to the details panel: shrinking it when the panel opens looks like a flash.
             .navigationSplitViewColumnWidth(
@@ -49,11 +53,18 @@ struct MainWindow: View {
             if let selection {
                 // The page title and the test identifier are set here, once for every page.
                 VStack(spacing: 0) {
+                    if selection.siblings.count > 1 {
+                        switcher(for: selection)
+                            .padding(.vertical, 10)
+                            .frame(maxWidth: .infinity)
+                            .background(.bar)
+                        Divider()
+                    }
                     page(selection)
+                        .scrollEdgeEffectStyle(.hard, for: .top)
+                        .workspaceStyle()
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                // A new toolbar for each group of pages: moving from Developer (two tabs) to Clutter (four) otherwise
-                // keeps the old item widths on macOS 27, and the switcher overlaps the page's buttons.
                 .id(selection.sidebarEntry)
                 // Room for a list and its details panel from the start. The panel sits inside this column, so if the
                 // column's minimum grew when the panel opened, the window would take the width from the sidebar and
@@ -63,21 +74,12 @@ struct MainWindow: View {
                 .accessibilityLabel(Text(selection.title))
                 .accessibilityIdentifier("section.\(selection.rawValue)")
                 .navigationTitle(Text(selection.title))
-                .toolbar {
-                    // In the toolbar, as in Calendar's Day/Week/Month: a row under the toolbar would leave a blurred
-                    // strip over the list on macOS 27.
-                    if selection.siblings.count > 1 {
-                        ToolbarItem(placement: .principal) {
-                            switcher(for: selection)
-                        }
-                    }
-                }
             }
         }
         .toolbar {
             ToolbarItem(placement: .navigation) {
                 Button {
-                    withAnimation(.smooth(duration: 0.3)) {
+                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.22)) {
                         if columnVisibility == .detailOnly { columnVisibility = .all } else { isCompact.toggle() }
                     }
                 } label: {
@@ -87,7 +89,11 @@ struct MainWindow: View {
                         Image(systemName: "sidebar.leading")
                     }
                 }
-                .help(Text(isCompact ? "Show the sidebar with names" : "Show only icons in the sidebar"))
+                .help(
+                    Text(
+                        isCompact || columnVisibility == .detailOnly
+                            ? "Show the sidebar with names" : "Show only icons in the sidebar")
+                )
                 .accessibilityIdentifier("sidebar.toggle")
             }
         }
@@ -123,9 +129,14 @@ struct MainWindow: View {
     private func switcher(for page: AppSection) -> some View {
         Picker(selection: Binding(get: { page }, set: { selection = $0 })) {
             ForEach(page.siblings) { sibling in
-                ToolbarLabel(title: sibling.switcherTitle, symbol: sibling.symbol)
-                    .help(Text(sibling.title))
-                    .tag(sibling)
+                Label {
+                    Text(sibling.switcherTitle)
+                } icon: {
+                    Image(systemName: sibling.symbol)
+                }
+                .labelStyle(.titleAndIcon)
+                .help(Text(sibling.title))
+                .tag(sibling)
             }
         } label: {
             Text(page.sidebarEntry.sidebarTitle)
@@ -133,12 +144,13 @@ struct MainWindow: View {
         .pickerStyle(.segmented)
         .labelsHidden()
         .fixedSize()
+        .controlSize(.large)
         .accessibilityIdentifier("page.switcher")
     }
 
     private func rows(in group: AppSection.Group) -> some View {
         ForEach(AppSection.allCases.filter { $0.group == group && $0.sidebarEntry == $0 }) { section in
-            SidebarRow(section: section)
+            SidebarRow(section: section, selected: selection?.sidebarEntry == section)
                 .tag(section)
                 .accessibilityIdentifier("sidebar.\(section.rawValue)")
         }
@@ -245,30 +257,32 @@ struct MainWindow: View {
     }
 }
 
-/// Icon and name, or the icon alone, centred, when the sidebar is a strip of icons.
 /// A row of the sidebar with names: a slightly larger icon and a light highlight under the pointer. No tooltip:
 /// the name is already shown.
 private struct SidebarRow: View {
     let section: AppSection
+    let selected: Bool
     @State private var isHovered = false
 
     var body: some View {
         Label {
-            Text(section.sidebarTitle)
+            Text(section.sidebarTitle).fontWeight(selected ? .semibold : .regular)
         } icon: {
             Image(systemName: section.sidebarSymbol)
-                .font(.system(size: 15))
+                .font(.system(size: 15, weight: .medium))
+                .symbolRenderingMode(.hierarchical)
                 .frame(width: 22)
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 1)
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(.rect)
         .onHover { isHovered = $0 }
         .listRowBackground(
             RoundedRectangle(cornerRadius: 8)
-                .fill(isHovered ? Color.primary.opacity(0.07) : .clear)
+                .fill(isHovered && !selected ? Color.primary.opacity(0.07) : .clear)
                 .padding(.horizontal, 10)
         )
+        .feedbackMotion(value: isHovered)
         .accessibilityLabel(Text(section.sidebarTitle))
     }
 }
@@ -318,18 +332,20 @@ private struct CompactSidebar: View {
         } label: {
             Image(systemName: section.sidebarSymbol)
                 .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(isSelected ? Color.white : Color.primary)
+                .foregroundStyle(isSelected ? Color.instrument : Color.primary)
                 .frame(width: 44, height: 38)
                 .background(
                     RoundedRectangle(cornerRadius: 11)
                         .fill(
                             isSelected
-                                ? Color.accentColor
+                                ? Color.instrument.opacity(0.16)
                                 : hovered == section ? Color.primary.opacity(0.08) : .clear)
                 )
                 .contentShape(RoundedRectangle(cornerRadius: 11))
         }
         .buttonStyle(.plain)
+        .feedbackMotion(value: isSelected)
+        .feedbackMotion(value: hovered == section)
         .onHover { hovered = $0 ? section : (hovered == section ? nil : hovered) }
         .help(Text(section.sidebarTitle))
         .accessibilityLabel(Text(section.sidebarTitle))

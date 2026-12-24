@@ -278,10 +278,13 @@ private struct SimilarPhotosStartView: View {
                 Button(action: start) {
                     Text("Find Similar Photos")
                 }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
                 .keyboardShortcut(.defaultAction)
                 .disabled(session.roots.isEmpty)
             }
             .padding(16)
+            .statusBarBackground()
         }
     }
 }

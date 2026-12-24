@@ -39,6 +39,23 @@ struct SimulatorRuntimeTests {
         #expect(note.contains("shut down first"))
     }
 
+    @Test("a stale alias for the same runtime image neither doubles its size nor replaces the ready UUID")
+    func sharedRuntimeImage() throws {
+        let records = """
+            {
+              "a":{"runtimeIdentifier":"runtime.iOS-26","version":"26.0","build":"23A343","path":"/image","sizeBytes":100,"state":"Unusable"},
+              "b":{"runtimeIdentifier":"runtime.iOS-26","version":"26.0","build":"23A343","path":"/image","sizeBytes":100,"state":"Ready","identifier":"\(Self.iOSID)","deletable":true},
+              "c":{"runtimeIdentifier":"runtime.iOS-26","version":"26.0","build":"23A343","path":"/other","state":"Unusable"},
+              "d":{"runtimeIdentifier":"runtime.iOS-26","version":"26.0","build":"23A344","path":"/image","state":"Unusable"},
+              "e":{"runtimeIdentifier":"runtime.iOS-26","version":"26.0","build":"23A343","state":"Unusable"}
+            }
+            """
+        let rows = SimulatorAdapter.parseRuntimes(records)
+        #expect(rows.map(\.id) == ["b", "c", "d", "e"].map { "simulators.runtime." + $0 })
+        #expect(rows.compactMap(\.size).reduce(0, +) == 100)
+        #expect(rows.first?.cleanup?.command.arguments.last == Self.iOSID)
+    }
+
     @Test("the adapter's xcrun path is used for the delete command")
     func customXcrunIsUsed() throws {
         let rows = SimulatorAdapter.parseRuntimes(Self.runtimesJSON, xcrun: "/opt/xcrun")

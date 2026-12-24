@@ -10,6 +10,7 @@ struct ScheduleSettingsSection: View {
             Toggle(isOn: binding(\.isEnabled)) {
                 Text("Scan on a schedule")
             }
+            .toggleStyle(.checkbox)
             .accessibilityIdentifier("settings.schedule.enabled")
             if environment.settings.scanSchedule.isEnabled {
                 Picker(selection: binding(\.frequency)) {
@@ -46,6 +47,7 @@ struct ScheduleSettingsSection: View {
             )
             .foregroundStyle(.secondary)
         }
+        .labeledContentStyle(SettingsRowStyle())
     }
 
     private func binding<Value>(_ keyPath: WritableKeyPath<ScanSchedule, Value>) -> Binding<Value> {

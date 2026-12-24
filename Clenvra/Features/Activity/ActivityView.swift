@@ -26,6 +26,9 @@ struct ActivityView: View {
                 }
             }
             .toolbar { toolbar }
+            // Resize the table once while the inspector slides in. Intermediate widths can leave
+            // AppKit with a fractional column overflow after the animation finishes.
+            .animation(nil, value: showsInspector)
             .detailsPanel(isPresented: $showsInspector, width: 290) {
                 inspector
             }
@@ -111,7 +114,8 @@ struct ActivityView: View {
                     OperationHeader(operation: operation)
                 }
             }
-            .width(min: 240, ideal: 380)
+            // One flexible column absorbs all remaining space without accumulating rounding across columns.
+            .width(min: 172, ideal: 380)
 
             TableColumn(Text("Result")) { row in
                 if let item = row.item {
@@ -123,14 +127,14 @@ struct ActivityView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .width(min: 130, ideal: 170)
+            .width(136)
 
             TableColumn(Text("Size")) { row in
                 SizeText(bytes: row.bytes)
                     .fontWeight(row.item == nil ? .semibold : .regular)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .width(min: 70, ideal: 90)
+            .width(84)
         } rows: {
             ForEach(session.visibleOperations) { operation in
                 DisclosureTableRow(ActivityRow(operation: operation), isExpanded: expandedBinding(operation.id)) {
@@ -384,11 +388,19 @@ private struct OperationHeader: View {
 
     var body: some View {
         Label {
-            HStack(spacing: 6) {
-                Text(operation.date, format: .dateTime.day().month().year().hour().minute())
-                    .fontWeight(.semibold)
-                Text(operation.section.title)
-                    .foregroundStyle(.secondary)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    Text(operation.date, format: .dateTime.day().month().year().hour().minute())
+                        .fontWeight(.semibold)
+                    Text(operation.section.title).foregroundStyle(.secondary)
+                }
+                .fixedSize()
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(operation.date, format: .dateTime.day().month(.twoDigits).year(.twoDigits).hour().minute())
+                        .fontWeight(.semibold)
+                    Text(operation.section.title).foregroundStyle(.secondary)
+                }
+                .font(.callout)
             }
         } icon: {
             Image(systemName: operation.section.symbol)

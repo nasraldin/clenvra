@@ -1512,6 +1512,16 @@
         }
       }
     },
+    "%lld machines and disks": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "عدد الأجهزة والأقراص: %lld"
+          }
+        }
+      }
+    },
     "%lld of %lld photos compared": {
       "localizations": {
         "ar": {
@@ -2406,6 +2416,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "كل المستخدمين"
+          }
+        }
+      }
+    },
+    "Allocated space includes shared blocks. Stopped machines may still contain important data. Remove them through their manager after checking backups.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "تشمل المساحة المخصصة كتلًا مشتركة. قد تظل الأجهزة المتوقفة تحتوي على بيانات مهمة. تحقّق من النسخ الاحتياطية قبل إزالتها عبر التطبيق الذي يديرها."
           }
         }
       }
@@ -3438,6 +3458,16 @@
         }
       }
     },
+    "Check common locations for Tart, Lima, UTM, Parallels, VMware Fusion, VirtualBox and container disks.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "افحص المواقع المعتادة بحثًا عن أجهزة Tart وLima وUTM وParallels وVMware Fusion وVirtualBox وأقراص الحاويات."
+          }
+        }
+      }
+    },
     "Check for Updates": {
       "localizations": {
         "ar": {
@@ -3530,6 +3560,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "جارٍ فحص أدوات المطوّر…"
+          }
+        }
+      }
+    },
+    "Checking virtual machines…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "جارٍ فحص الأجهزة الافتراضية…"
           }
         }
       }
@@ -3838,6 +3878,16 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "Clear Filters": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مسح عوامل التصفية"
           }
         }
       }
@@ -6424,6 +6474,16 @@
         }
       }
     },
+    "Installed simulator platforms (%lld)": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "منصات المحاكاة المثبتة (%lld)"
+          }
+        }
+      }
+    },
     "Installed with Homebrew": {
       "localizations": {
         "ar": {
@@ -6954,12 +7014,32 @@
         }
       }
     },
+    "Last accessed %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "آخر وصول %@"
+          }
+        }
+      }
+    },
     "Last opened %@": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "آخر فتح: %@"
+          }
+        }
+      }
+    },
+    "Last used %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "آخر استخدام %@"
           }
         }
       }
@@ -7304,6 +7384,16 @@
         }
       }
     },
+    "Managed by Xcode": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يديره Xcode"
+          }
+        }
+      }
+    },
     "Managed by macOS": {
       "localizations": {
         "ar": {
@@ -7464,12 +7554,32 @@
         }
       }
     },
+    "Missing files": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ملفات مفقودة"
+          }
+        }
+      }
+    },
     "Modified": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "تاريخ التعديل"
+          }
+        }
+      }
+    },
+    "Modified %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "آخر تعديل %@"
           }
         }
       }
@@ -8256,6 +8366,26 @@
         }
       }
     },
+    "No machines found in accessible locations. Choose a folder containing virtual machines.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يُعثر على أجهزة في المواقع المتاحة. اختر مجلدًا يحتوي على أجهزة افتراضية."
+          }
+        }
+      }
+    },
+    "No matching machines": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لا توجد أجهزة مطابقة"
+          }
+        }
+      }
+    },
     "No other files were found for this app.": {
       "localizations": {
         "ar": {
@@ -8292,6 +8422,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "لم يُعثر على صور متشابهة"
+          }
+        }
+      }
+    },
+    "No simulator platforms reported. Check Xcode › Settings › Components.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "لم يُعثر على منصات محاكاة. تحقّق من قسم Components في إعدادات Xcode."
           }
         }
       }
@@ -8585,6 +8725,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "أقدم"
+          }
+        }
+      }
+    },
+    "Older installed version": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إصدار أقدم مثبّت"
           }
         }
       }
@@ -10552,12 +10702,32 @@
         }
       }
     },
+    "Reveal in Finder": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "إظهار في فايندر"
+          }
+        }
+      }
+    },
     "Review": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "يحتاج إلى مراجعة"
+          }
+        }
+      }
+    },
+    "Review %@": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مراجعة %@"
           }
         }
       }
@@ -10618,6 +10788,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "راجع أمر التنظيف لكل أداة محددة وشغّله (⌘⌫)"
+          }
+        }
+      }
+    },
+    "Review tools and caches…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مراجعة الأدوات وملفات التخزين المؤقت…"
+          }
+        }
+      }
+    },
+    "Review…": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "مراجعة…"
           }
         }
       }
@@ -10930,6 +11120,16 @@
         }
       }
     },
+    "Scan Areas": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "نطاقات الفحص"
+          }
+        }
+      }
+    },
     "Scan Everything": {
       "localizations": {
         "ar": {
@@ -11142,6 +11342,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "البحث في الحالة"
+          }
+        }
+      }
+    },
+    "Search Machines or Providers": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "البحث عن أجهزة أو موفّرين"
           }
         }
       }
@@ -11940,12 +12150,32 @@
         }
       }
     },
+    "Simulator caches": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ملفات التخزين المؤقت للمحاكي"
+          }
+        }
+      }
+    },
     "Simulator caches and devices that no longer have a runtime.": {
       "localizations": {
         "ar": {
           "stringUnit": {
             "state": "translated",
             "value": "ذاكرة التخزين المؤقت للمحاكيات والأجهزة التي لم تعد لها بيئة تشغيل."
+          }
+        }
+      }
+    },
+    "Simulator platforms and devices": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "منصات المحاكاة وأجهزتها"
           }
         }
       }
@@ -12270,6 +12500,16 @@
         }
       }
     },
+    "State unknown": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الحالة غير معروفة"
+          }
+        }
+      }
+    },
     "Status": {
       "localizations": {
         "ar": {
@@ -12360,6 +12600,16 @@
         }
       }
     },
+    "Stopped": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "متوقف"
+          }
+        }
+      }
+    },
     "Stopped for now. It starts again at your next login.": {
       "localizations": {
         "ar": {
@@ -12376,6 +12626,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "تُوقف الآن ولن تعمل مجددًا. تذهب ملفاتها إلى سلة المهملات، فيمكنك إرجاعها."
+          }
+        }
+      }
+    },
+    "Stopped only": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "المتوقفة فقط"
           }
         }
       }
@@ -12549,6 +12809,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "سجلات النظام الأقدم من أسبوع. تُزال عبر مساعد النظام؛ وتُحذف السجلات القديمة المضغوطة نهائيًا."
+          }
+        }
+      }
+    },
+    "Temporary CoreSimulator files. Review installed platforms separately in Developer Tools.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ملفات مؤقتة خاصة بـ CoreSimulator. راجع المنصات المثبتة بشكل منفصل في أدوات المطوّر."
           }
         }
       }
@@ -13083,6 +13353,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "مصدر تحديثات هذا التطبيق لا يستخدم اتصالًا آمنًا، لذا لم يتصل به Clenvra."
+          }
+        }
+      }
+    },
+    "This command permanently deletes the machine and its local data. Verify the name, current state and backups before running it in Terminal.": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "يحذف هذا الأمر الجهاز وبياناته المحلية نهائيًا. تحقّق من الاسم والحالة الحالية والنسخ الاحتياطية قبل تشغيله في تطبيق الوحدة الطرفية."
           }
         }
       }
@@ -13977,6 +14257,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "الفيديوهات"
+          }
+        }
+      }
+    },
+    "Virtual Machines": {
+      "localizations": {
+        "ar": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "الأجهزة الافتراضية"
           }
         }
       }

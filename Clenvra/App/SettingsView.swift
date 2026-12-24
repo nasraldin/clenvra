@@ -4,8 +4,7 @@ import ServiceManagement
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The Settings window (⌘,): toolbar tabs with icons, one page per topic (F10). General and Menu Bar use the classic
-/// two-column Mac layout (titles on the leading side, controls on the trailing side); list pages use grouped forms.
+/// Settings uses the same grouped form and window size across all seven topics.
 struct SettingsView: View {
     let environment: AppEnvironment
 
@@ -61,7 +60,7 @@ struct SettingsView: View {
                 Label {
                     Text("Applications")
                 } icon: {
-                    Image(systemName: "square.grid.2x2")
+                    Image(systemName: AppSection.applications.symbol)
                 }
             }
             Tab(value: SettingsTab.exclusions) {
@@ -92,7 +91,8 @@ struct SettingsView: View {
                 }
             }
         }
-        .frame(width: 620)
+        .frame(width: 680)
+        .workspaceStyle()
         // With Keyboard navigation on, macOS gives the first tab (General) the keyboard focus, and its ring stays there
         // after another tab is clicked, so it looks selected. Start with nothing focused, as System Settings does, and
         // drop the focus after a click; a tab chosen with the keyboard keeps it, so keyboard users keep their place.
@@ -124,17 +124,18 @@ struct SettingsView: View {
         }
     }
 
-    /// A grouped page for list-like settings, sized to its content.
+    /// Keep the window stable across tabs. Allow extra room for wrapped descriptions and scroll only on overflow.
     private func page<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         Form { content() }
             .formStyle(.grouped)
-            .frame(minHeight: 360, idealHeight: 460)
+            .scrollBounceBehavior(.basedOnSize, axes: .vertical)
+            .frame(height: 410)
     }
 
     // MARK: - General
 
     private var general: some View {
-        Form {
+        page {
             LabeledContent {
                 VStack(alignment: .leading, spacing: 8) {
                     Label {
@@ -185,7 +186,6 @@ struct SettingsView: View {
             } label: {
                 Text("App Updates:")
             }
-            .padding(.top, 12)
 
             LabeledContent {
                 VStack(alignment: .leading, spacing: 8) {
@@ -193,12 +193,13 @@ struct SettingsView: View {
                         Text("Show names with icons")
                     }
                     .accessibilityIdentifier("settings.toolbarShowsTitles")
-                    note("Toolbar buttons show only their icon. Point to a button to see its name.")
+                    if !toolbarShowsTitles {
+                        note("Toolbar buttons show only their icon. Point to a button to see its name.")
+                    }
                 }
             } label: {
                 Text("Toolbar:")
             }
-            .padding(.top, 12)
 
             LabeledContent {
                 VStack(alignment: .leading, spacing: 8) {
@@ -219,16 +220,14 @@ struct SettingsView: View {
             } label: {
                 Text("Your Settings:")
             }
-            .padding(.top, 12)
         }
-        .formStyle(.columns)
-        .padding(28)
+        .labeledContentStyle(SettingsRowStyle())
     }
 
     // MARK: - Menu Bar
 
     private var menuBar: some View {
-        Form {
+        page {
             LabeledContent {
                 VStack(alignment: .leading, spacing: 8) {
                     Toggle(isOn: Bindable(environment).showsMenuBarExtra) {
@@ -251,16 +250,14 @@ struct SettingsView: View {
             } label: {
                 Text("Login:")
             }
-            .padding(.top, 12)
         }
-        .formStyle(.columns)
-        .padding(28)
+        .labeledContentStyle(SettingsRowStyle())
     }
 
     // MARK: - Applications
 
     private var applications: some View {
-        Form {
+        page {
             LabeledContent {
                 VStack(alignment: .leading, spacing: 8) {
                     PathText(path: environment.appBackupFolder.path(percentEncoded: false))
@@ -295,8 +292,7 @@ struct SettingsView: View {
                 Text("App Backups:")
             }
         }
-        .formStyle(.columns)
-        .padding(28)
+        .labeledContentStyle(SettingsRowStyle())
     }
 
     private func chooseBackupFolder() {
@@ -372,7 +368,8 @@ struct SettingsView: View {
             .font(.callout)
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: 380, alignment: .leading)
+            .multilineTextAlignment(.leading)
+            .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func setOpensAtLogin(_ enabled: Bool) {
@@ -458,5 +455,20 @@ struct SettingsView: View {
         guard let resolved = realpath(path, nil) else { return path }
         defer { free(resolved) }
         return String(cString: resolved)
+    }
+}
+
+/// Keep each label close to its control while letting explanations use the remaining width.
+struct SettingsRowStyle: LabeledContentStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 14) {
+            configuration.label
+                .multilineTextAlignment(.trailing)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(width: 136, alignment: .trailing)
+            configuration.content
+                .toggleStyle(.checkbox)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }

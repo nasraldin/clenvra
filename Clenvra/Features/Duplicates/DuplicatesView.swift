@@ -188,10 +188,13 @@ private struct DuplicatesStartView: View {
                 Button(action: start) {
                     Text("Find Duplicates")
                 }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
                 .keyboardShortcut(.defaultAction)
                 .disabled(session.roots.isEmpty)
             }
             .padding(16)
+            .statusBarBackground()
         }
     }
 }

@@ -8,6 +8,7 @@ import SwiftUI
 /// Which groups of a list are open, remembered per page across launches. Option-click opens or closes every group,
 /// as in Finder (F4).
 struct ExpandedGroups: DynamicProperty {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @SceneStorage private var stored: String
     /// Long lists (such as the activity history) start with every group closed.
     private let opensByDefault: Bool
@@ -39,7 +40,7 @@ struct ExpandedGroups: DynamicProperty {
     private func setExpanded(_ ids: [String], _ expanded: Bool) {
         var expansion = GroupExpansion(stored: stored)
         expansion.set(ids, expanded: expanded == opensByDefault)
-        withAnimation(.smooth(duration: 0.25)) { stored = expansion.stored }
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.2)) { stored = expansion.stored }
     }
 }
 
@@ -96,6 +97,9 @@ struct ToolbarLabel: View {
             Text(title)
         } icon: {
             Image(systemName: symbol)
+                .fontWeight(.medium)
+                .contentTransition(.symbolEffect(.replace))
+                .feedbackMotion(value: symbol)
         }
         if showsTitles {
             label.labelStyle(.titleAndIcon)
@@ -129,6 +133,7 @@ struct PrimaryActionButton: View {
 /// on macOS 27 the system inspector, inside a split view's detail column, collapses the sidebar for a moment each time
 /// it opens.
 struct DetailsPanel<Panel: View>: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var isPresented: Bool
     let width: CGFloat
     @ViewBuilder let panel: Panel
@@ -139,7 +144,8 @@ struct DetailsPanel<Panel: View>: ViewModifier {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             if isPresented {
                 HStack(spacing: 0) {
-                    Divider()
+                    // Reserve a whole point so the adjacent table gets a pixel-aligned viewport.
+                    Divider().frame(width: 1)
                     panel
                         .frame(width: width)
                         .frame(maxHeight: .infinity)
@@ -147,7 +153,7 @@ struct DetailsPanel<Panel: View>: ViewModifier {
                 .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
-        .animation(.smooth(duration: 0.25), value: isPresented)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: isPresented)
     }
 }
 
@@ -168,14 +174,17 @@ struct PageStateOverlay<Placeholder: View>: ViewModifier {
         // Transparent rather than hidden from accessibility: hiding a list that owns toolbar items confuses the
         // accessibility tree. A transparent view is skipped by VoiceOver.
         content
+            .allowsHitTesting(!isShown)
             .opacity(isShown ? 0 : 1)
             .overlay {
                 if isShown {
                     placeholder
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .background(.background)
+                        .transition(.opacity)
                 }
             }
+            .feedbackMotion(value: isShown)
     }
 }
 
@@ -194,6 +203,33 @@ struct InspectorToggle: View {
     }
 }
 
+struct SelectionReadout: View {
+    let count: Int
+    let bytes: Int64
+    var included = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: count == 0 ? "circle" : "checkmark.circle.fill")
+                .foregroundStyle(count == 0 ? Color.secondary : Color.instrument)
+                .accessibilityHidden(true)
+            Group {
+                if included { Text("\(count) items included") } else { Text("\(count) items selected") }
+            }
+            .contentTransition(.numericText())
+            .feedbackMotion(value: count)
+            if count > 0 {
+                Divider().frame(height: 12)
+                Text("Frees about \(bytes.formatted(.byteCount(style: .file)))")
+                    .fontWeight(.semibold)
+                    .contentTransition(.numericText())
+                    .feedbackMotion(value: bytes)
+            }
+        }
+        .monospacedDigit()
+    }
+}
+
 /// The bar under a list: what is selected and what removing it frees, or the running action.
 struct SelectionStatusBar: View {
     let count: Int
@@ -207,17 +243,16 @@ struct SelectionStatusBar: View {
                 ProgressView().controlSize(.small)
                 Text(working)
             } else {
-                Text("\(count) items selected")
-                Text(verbatim: "·").foregroundStyle(.tertiary).accessibilityHidden(true)
-                Text("Frees about \(bytes.formatted(.byteCount(style: .file)))")
+                SelectionReadout(count: count, bytes: bytes)
                 if let scanned {
-                    Text(verbatim: "·").foregroundStyle(.tertiary).accessibilityHidden(true)
+                    Spacer()
                     Text("Scanned \(scanned.formatted(.relative(presentation: .named)))")
                         .foregroundStyle(.secondary)
                 }
             }
-            Spacer()
+            if scanned == nil || working != nil { Spacer() }
         }
+        .monospacedDigit()
         .font(.callout)
         .padding(.horizontal, 20)
         .padding(.vertical, 8)
@@ -239,7 +274,7 @@ extension View {
             Divider()
             self
         }
-        .background(.background)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 }
 
@@ -274,7 +309,7 @@ struct ItemInspector<Details: View>: View {
                     Button {
                         NSWorkspace.shared.activateFileViewerSelecting([URL(filePath: path)])
                     } label: {
-                        Text("Show in Finder")
+                        Label("Show in Finder", systemImage: "magnifyingglass")
                     }
                 } header: {
                     Text("Location")

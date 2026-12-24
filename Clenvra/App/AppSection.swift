@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// Every page in the sidebar, in display order. Pages that used to be tabs inside a section are pages of their own,
-/// so the sidebar shows every place in the app (two levels: group, then page).
+/// Destination order within each sidebar and Go menu group.
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
     case overview
     case cleanup
@@ -30,9 +29,9 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
 
     var id: Self { self }
 
-    /// Sidebar groups. Overview stands alone at the top, without a header.
+    /// Overview and its activity history stay above the task groups.
     enum Group: CaseIterable {
-        case summary, cleanUp, storage, applications, system, history
+        case summary, cleanUp, storage, applications, system, advanced
 
         var title: LocalizedStringResource? {
             switch self {
@@ -41,22 +40,22 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
             case .storage: "Storage"
             case .applications: "Applications"
             case .system: "System"
-            case .history: "History"
+            case .advanced: "Developer Tools"
             }
         }
     }
 
     var group: Group {
         switch self {
-        case .overview: .summary
-        case .cleanup, .developer, .developerTools, .virtualMachines, .largeFiles, .downloads, .duplicates,
+        case .overview, .activity: .summary
+        case .cleanup, .largeFiles, .downloads, .duplicates,
             .similarPhotos,
             .otherClutter, .recentItems, .appRecentItems:
             .cleanUp
-        case .storage, .disks: .storage
+        case .storage, .disks, .snapshots: .storage
         case .applications, .leftovers, .extensions, .startup: .applications
-        case .system, .processes, .security, .permissions, .snapshots: .system
-        case .activity: .history
+        case .system, .processes, .security, .permissions: .system
+        case .developer, .developerTools, .virtualMachines: .advanced
         }
     }
 
@@ -72,7 +71,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .downloads: "Downloads"
         case .duplicates: "Duplicates"
         case .similarPhotos: "Similar Photos"
-        case .otherClutter: "Other"
+        case .otherClutter: "Screenshots"
         case .recentItems: "Recent Items"
         case .appRecentItems: "Recent Documents in Apps"
         case .storage: "Space Map"
@@ -92,25 +91,25 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
 
     var symbol: String {
         switch self {
-        case .overview: "gauge.with.dots.needle.67percent"
+        case .overview: "rectangle.3.group"
         case .cleanup: "sparkles"
         case .developer: "hammer"
         case .developerTools: "terminal"
         case .virtualMachines: "desktopcomputer"
         case .largeFiles: "doc.badge.clock"
         case .downloads: "arrow.down.circle"
-        case .duplicates: "plus.square.on.square"
+        case .duplicates: "square.on.square"
         case .similarPhotos: "photo.on.rectangle.angled"
-        case .otherClutter: "tray"
+        case .otherClutter: "camera.viewfinder"
         case .recentItems: "clock"
         case .appRecentItems: "doc.text.magnifyingglass"
         case .storage: "chart.pie"
-        case .disks: "externaldrive.connected.to.line.below"
+        case .disks: "externaldrive"
         case .applications: "square.grid.2x2"
         case .leftovers: "tray.full"
         case .extensions: "puzzlepiece.extension"
-        case .startup: "power"
-        case .system: "heart.text.square"
+        case .startup: "power.circle"
+        case .system: "waveform.path.ecg"
         case .processes: "cpu"
         case .security: "lock.shield"
         case .permissions: "hand.raised"
@@ -119,8 +118,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    /// Pages that share one sidebar entry and switch with a control at the top of the page: the developer pages, and
-    /// the five pages that find personal files to clean up ("Clutter").
+    /// Related pages use a single sidebar row and a labeled switcher.
     var siblings: [AppSection] {
         switch self {
         case .developer, .developerTools: [.developer, .developerTools]
@@ -138,14 +136,15 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     var sidebarTitle: LocalizedStringResource {
         switch self {
         case .developer: "Developer"
-        case .largeFiles: "Clutter"
+        case .largeFiles: "Files"
+        case .applications: "Installed"
         default: title
         }
     }
 
     var sidebarSymbol: String {
         switch self {
-        case .largeFiles: "archivebox"
+        case .largeFiles: "folder"
         default: symbol
         }
     }

@@ -39,18 +39,21 @@ struct OverviewView: View {
 
     private var dashboard: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                disks
-                if fullDiskAccess == .notGranted { fullDiskAccessNote }
-                if environment.helperNeedsUpdate { helperUpdateNote }
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 12) {
+                    disks
+                    OverviewHealthLine(
+                        health: environment.systemSession.health, startupVolume: startupVolume, navigate: navigate)
+                }
                 scanSection
                 if hasScanned { recommendationsSection }
-                OverviewHealthLine(
-                    health: environment.systemSession.health, startupVolume: startupVolume, navigate: navigate)
+                if environment.helperNeedsUpdate { helperUpdateNote }
+                if fullDiskAccess == .notGranted { fullDiskAccessNote }
             }
-            .padding(20)
-            // Fills the page at any width (with or without the sidebar); the tile grid adds columns as it grows.
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 28)
+            .padding(.vertical, 20)
+            .frame(maxWidth: 1040)
+            .frame(maxWidth: .infinity)
         }
         .pageSearch(text: $searchText, prompt: "Search Clenvra", section: .overview)
         .toolbar {
@@ -77,7 +80,9 @@ struct OverviewView: View {
     private var disks: some View {
         VStack(alignment: .leading, spacing: 16) {
             ForEach(volumes.filter(\.isRealDisk)) { volume in
-                OverviewVolumeRow(volume: volume)
+                VolumeRow(volume: volume, featured: volume.isRoot)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("overview.volume")
             }
             if volumes.isEmpty {
                 ProgressView().controlSize(.small)
@@ -116,14 +121,15 @@ struct OverviewView: View {
     private var scanSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Scan Everything").font(.headline)
+                Text("Scan Areas").font(.title2.bold())
                 Spacer()
                 if hasUnscannedAreas {
                     Button {
                         startScan(rescan: false)
                     } label: {
-                        Text("Scan Everything")
+                        Label("Scan Everything", systemImage: "viewfinder").padding(.horizontal, 6)
                     }
+                    .controlSize(.large)
                     .buttonStyle(.borderedProminent)
                     .disabled(isScanning)
                     .accessibilityIdentifier("overview.scanEverything")
@@ -138,6 +144,7 @@ struct OverviewView: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
             OverviewScanList(environment: environment, navigate: navigate)
+                .reviewGroup()
         }
     }
 
@@ -163,7 +170,7 @@ struct OverviewView: View {
     @ViewBuilder
     private var recommendationsSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Recommendations").font(.headline)
+            Text("Recommendations").font(.title2.bold())
             let tiles = recommendations
             if tiles.isEmpty {
                 Label {
@@ -173,77 +180,77 @@ struct OverviewView: View {
                 }
                 .foregroundStyle(.secondary)
             } else {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 12, alignment: .top)], spacing: 12) {
+                VStack(spacing: 0) {
                     ForEach(tiles) { tile in
-                        OverviewRecommendationTile(recommendation: tile, navigate: navigate)
+                        if tile.id != tiles.first?.id { Divider().padding(.leading, 36) }
+                        OverviewRecommendationRow(
+                            recommendation: tile, tool: tool(for: tile), navigate: navigate)
                     }
                 }
+                .reviewGroup()
                 .accessibilityIdentifier("overview.recommendations")
             }
         }
     }
 
-    // MARK: - Full Disk Access
+    private func tool(for tile: OverviewRecommendations.Recommendation) -> ToolStorage? {
+        guard case .toolCommand(let id, _, _) = tile.kind else { return nil }
+        return environment.toolSession?.rows.first { $0.id == id }
+    }
 
-    /// After an app update the installed helper speaks an older protocol, so every helper action is off until it is
-    /// reinstalled; this says so where it is seen first.
+    // MARK: - Access and updates
+
     private var helperUpdateNote: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 8) {
-                Label {
-                    Text("The system helper needs an update").font(.headline)
-                } icon: {
-                    Image(systemName: "arrow.triangle.2.circlepath")
-                }
-                Text(
-                    "It is from another version of Clenvra or is not answering, so system cleanup, Uninstall’s system files and changes for all users are off until it is updated. macOS may ask you to approve it again."
-                )
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                Button {
-                    Task { helperUpdateFailed = !(await environment.updateHelper()) }
-                } label: {
-                    Text("Update Helper")
-                }
-                .accessibilityIdentifier("overview.updateHelper")
-                if helperUpdateFailed {
-                    Text("macOS did not update the helper. Make sure Clenvra is in the Applications folder.")
-                        .font(.callout)
-                        .foregroundStyle(.red)
-                }
+        notice(symbol: "arrow.triangle.2.circlepath", title: "The system helper needs an update") {
+            Text(
+                "It is from another version of Clenvra or is not answering, so system cleanup, Uninstall’s system files and changes for all users are off until it is updated. macOS may ask you to approve it again."
+            )
+            if helperUpdateFailed {
+                Text("macOS did not update the helper. Make sure Clenvra is in the Applications folder.")
+                    .foregroundStyle(.red)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(4)
+        } action: {
+            Button("Update Helper") {
+                Task { helperUpdateFailed = !(await environment.updateHelper()) }
+            }
+            .accessibilityIdentifier("overview.updateHelper")
         }
     }
 
     private var fullDiskAccessNote: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 8) {
-                Label {
-                    Text("Full Disk Access is off").font(.headline)
-                } icon: {
-                    Image(systemName: "lock.shield")
-                }
-                Text(
-                    "Without it, scans skip some protected folders, such as Safari and Mail data. Clenvra only reads them, and nothing is deleted without your review."
-                )
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                if let url = FullDiskAccess.settingsURL {
-                    Button {
-                        NSWorkspace.shared.open(url)
-                    } label: {
-                        Text("Open Privacy & Security Settings…")
-                    }
+        notice(symbol: "lock.shield", title: "Full Disk Access is off") {
+            Text(
+                "Without it, scans skip some protected folders, such as Safari and Mail data. Clenvra only reads them, and nothing is deleted without your review."
+            )
+        } action: {
+            if let url = FullDiskAccess.settingsURL {
+                Button("Open Privacy Settings…") { NSWorkspace.shared.open(url) }
                     .accessibilityIdentifier("overview.fullDiskAccess")
-                }
+            }
+        }
+    }
+
+    private func notice(
+        symbol: String, title: LocalizedStringResource,
+        @ViewBuilder details: () -> some View, @ViewBuilder action: () -> some View
+    ) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 24)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.headline)
+                details()
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(4)
+            action().fixedSize()
         }
+        .padding(.horizontal, 16)
     }
 }
 

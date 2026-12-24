@@ -46,7 +46,9 @@ struct StorageView: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .toolbar { toolbar }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !showsSimilarPhotos { statusBar }
+            if !showsSimilarPhotos, page.list == .clutter ? session.hasLoadedClutter : session.snapshot != nil {
+                statusBar
+            }
         }
         .sheet(isPresented: $isConfirming) {
             ConfirmCleanupSheet(count: session.selectedCount, bytes: session.selectedBytes) {
@@ -247,9 +249,7 @@ struct StorageView: View {
                         .foregroundStyle(.secondary)
                 }
             default:
-                Text("\(session.selectedCount) items selected")
-                Text(verbatim: "·").foregroundStyle(.tertiary).accessibilityHidden(true)
-                Text("Frees about \(session.selectedBytes.formatted(.byteCount(style: .file)))")
+                SelectionReadout(count: session.selectedCount, bytes: session.selectedBytes)
             }
             Spacer()
         }

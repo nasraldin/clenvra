@@ -72,15 +72,21 @@ private struct SystemHealthView: View {
 
     var body: some View {
         if let health = session.health {
-            Form {
-                if showsMemory { memorySection(health: health) }
-                if showsPerformance { performanceSection(health: health) }
-                if let battery = health.battery, showsBattery(battery) {
-                    batterySection(battery: battery)
+            let battery = health.battery.flatMap { $0.isPresent && showsBattery($0) ? $0 : nil }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    if showsMemory { memorySection(health: health) }
+                    HStack(alignment: .top, spacing: 20) {
+                        if showsPerformance { performanceSection(health: health) }
+                        if let battery { batterySection(battery: battery) }
+                    }
                 }
+                .padding(.horizontal, 28)
+                .padding(.vertical, 20)
+                .frame(maxWidth: 1040)
+                .frame(maxWidth: .infinity)
             }
-            .formStyle(.grouped)
-            .pageState(isShown: !showsMemory && !showsPerformance && !(health.battery.map(showsBattery) ?? false)) {
+            .pageState(isShown: !showsMemory && !showsPerformance && battery == nil) {
                 ContentUnavailableView.search(text: query)
             }
         } else {
@@ -123,55 +129,85 @@ private struct SystemHealthView: View {
         matches(section) || rows.contains { matches($0) }
     }
 
+    private func heading(_ title: LocalizedStringResource, symbol: String) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .medium))
+                .foregroundStyle(Color.instrument)
+                .accessibilityHidden(true)
+            Text(title).font(.title2.bold())
+        }
+        .accessibilityAddTraits(.isHeader)
+    }
+
     private func memorySection(health: SystemHealth) -> some View {
-        Section {
-            if shows("Memory Pressure", in: "Memory") {
-                LabeledContent {
-                    pressureBadge(level: health.memoryPressure)
-                } label: {
-                    Text("Memory Pressure")
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                heading("Memory", symbol: "memorychip")
+                Spacer()
+                if shows("Memory Pressure", in: "Memory") {
+                    HStack(spacing: 8) {
+                        Text("Memory Pressure").foregroundStyle(.secondary)
+                        pressureBadge(level: health.memoryPressure)
+                    }
+                    .accessibilityElement(children: .combine)
                 }
             }
             if matches("Memory") || Self.memoryLegend.contains(where: { matches($0) }) {
-                VStack(alignment: .leading, spacing: 10) {
-                    MemoryDistributionBar(health: health)
-                        .frame(height: 14)
-                        .clipShape(RoundedRectangle(cornerRadius: 4))
-                        .accessibilityHidden(true)
-                    Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
-                        GridRow {
-                            legendItem(color: .blue, title: "App Memory", bytes: health.appMemory)
-                            legendItem(color: .purple, title: "Wired Memory", bytes: health.wiredMemory)
-                        }
-                        GridRow {
-                            legendItem(color: .orange, title: "Compressed Memory", bytes: health.compressedMemory)
-                            legendItem(color: .green, title: "Available Memory", bytes: health.availableMemory)
-                        }
+                MemoryDistributionBar(health: health)
+                    .frame(height: 20)
+                    .clipShape(Capsule())
+                    .accessibilityHidden(true)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 4)) {
+                    legendItem(color: .instrument, title: "App Memory", bytes: health.appMemory)
+                    legendItem(color: .purple, title: "Wired Memory", bytes: health.wiredMemory)
+                    legendItem(color: .orange, title: "Compressed Memory", bytes: health.compressedMemory)
+                    legendItem(color: .green, title: "Available Memory", bytes: health.availableMemory)
+                }
+            }
+            if shows("Total RAM", in: "Memory") || shows("Swap Used", in: "Memory") {
+                metricRows {
+                    if shows("Total RAM", in: "Memory") {
+                        LabeledContent("Total RAM") { SizeText(bytes: Int64(health.totalPhysicalMemory)) }
+                    }
+                    if shows("Swap Used", in: "Memory") {
+                        LabeledContent("Swap Used") { SizeText(bytes: Int64(health.swapUsed)) }
                     }
                 }
-                .padding(.vertical, 4)
             }
-            if shows("Total RAM", in: "Memory") {
-                LabeledContent {
-                    SizeText(bytes: Int64(health.totalPhysicalMemory))
-                } label: {
-                    Text("Total RAM")
-                }
-            }
-            if shows("Swap Used", in: "Memory") {
-                LabeledContent {
-                    SizeText(bytes: Int64(health.swapUsed))
-                } label: {
-                    Text("Swap Used")
-                }
-            }
-        } header: {
-            Text("Memory")
-        } footer: {
             Text(
                 "macOS manages memory dynamically. High used memory is normal and keeps the system responsive; memory pressure is the true indicator of memory constraint."
             )
             .font(.callout)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func metricRows(@ViewBuilder content: () -> some View) -> some View {
+        VStack(spacing: 0) {
+            Group(subviews: content()) { rows in
+                ForEach(rows) { row in
+                    if row.id != rows.first?.id { Divider() }
+                    row.frame(minHeight: 38)
+                }
+            }
+        }
+        .labeledContentStyle(MetricStyle())
+        .monospacedDigit()
+        .reviewGroup()
+    }
+
+    private struct MetricStyle: LabeledContentStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            HStack(spacing: 12) {
+                configuration.label
+                Spacer(minLength: 0)
+                configuration.content
+                    .fontWeight(.medium)
+                    .multilineTextAlignment(.trailing)
+            }
+            .accessibilityElement(children: .combine)
         }
     }
 
@@ -194,46 +230,46 @@ private struct SystemHealthView: View {
     }
 
     private func legendItem(color: Color, title: LocalizedStringResource, bytes: UInt64) -> some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(color)
-                .frame(width: 8, height: 8)
-                .accessibilityHidden(true)
-            Text(title)
-                .foregroundStyle(.secondary)
-            SizeText(bytes: Int64(bytes))
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Circle().fill(color).frame(width: 8, height: 8).accessibilityHidden(true)
+                Text(title).font(.callout).foregroundStyle(.secondary)
+            }
+            SizeText(bytes: Int64(bytes)).font(.title3.weight(.semibold))
         }
-        .font(.callout)
         .accessibilityElement(children: .combine)
     }
 
     private func performanceSection(health: SystemHealth) -> some View {
-        Section {
-            if shows("CPU Usage", in: "System Performance") {
-                LabeledContent {
-                    Text(health.cpuLoadPercent / 100, format: .percent.precision(.fractionLength(1)))
-                        .monospacedDigit()
-                } label: {
-                    Text("CPU Usage")
+        VStack(alignment: .leading, spacing: 10) {
+            heading("System Performance", symbol: "cpu")
+            metricRows {
+                if shows("CPU Usage", in: "System Performance") {
+                    LabeledContent {
+                        Text(health.cpuLoadPercent / 100, format: .percent.precision(.fractionLength(1)))
+                            .contentTransition(.numericText())
+                            .feedbackMotion(value: health.cpuLoadPercent)
+                    } label: {
+                        Text("CPU Usage")
+                    }
+                }
+                if shows("Thermal State", in: "System Performance") {
+                    LabeledContent {
+                        thermalBadge(state: health.thermalState)
+                    } label: {
+                        Text("Thermal State")
+                    }
+                }
+                if shows("Uptime", in: "System Performance") {
+                    LabeledContent {
+                        Text(formatUptime(seconds: health.uptime))
+                    } label: {
+                        Text("Uptime")
+                    }
                 }
             }
-            if shows("Thermal State", in: "System Performance") {
-                LabeledContent {
-                    thermalBadge(state: health.thermalState)
-                } label: {
-                    Text("Thermal State")
-                }
-            }
-            if shows("Uptime", in: "System Performance") {
-                LabeledContent {
-                    Text(formatUptime(seconds: health.uptime))
-                } label: {
-                    Text("Uptime")
-                }
-            }
-        } header: {
-            Text("System Performance")
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder private func thermalBadge(state: ThermalState) -> some View {
@@ -246,40 +282,42 @@ private struct SystemHealthView: View {
     }
 
     private func batterySection(battery: BatteryHealth) -> some View {
-        Section {
-            if shows("Charge", in: "Battery") {
-                LabeledContent {
-                    Text(Double(battery.chargePercent) / 100, format: .percent)
-                        .monospacedDigit()
-                } label: {
-                    Text("Charge")
+        VStack(alignment: .leading, spacing: 10) {
+            heading("Battery", symbol: "battery.75percent")
+            metricRows {
+                if shows("Charge", in: "Battery") {
+                    LabeledContent {
+                        Text(Double(battery.chargePercent) / 100, format: .percent)
+                            .monospacedDigit()
+                    } label: {
+                        Text("Charge")
+                    }
+                }
+                if let maxCap = battery.maxCapacityPercent, shows("Maximum Capacity", in: "Battery") {
+                    LabeledContent {
+                        Text(Double(maxCap) / 100, format: .percent)
+                            .monospacedDigit()
+                    } label: {
+                        Text("Maximum Capacity")
+                    }
+                }
+                if let cycles = battery.cycleCount, shows("Cycle Count", in: "Battery") {
+                    LabeledContent {
+                        Text(cycles, format: .number)
+                    } label: {
+                        Text("Cycle Count")
+                    }
+                }
+                if let condition = battery.condition, shows("Condition", in: "Battery") {
+                    LabeledContent {
+                        Text(verbatim: condition)
+                    } label: {
+                        Text("Condition")
+                    }
                 }
             }
-            if let maxCap = battery.maxCapacityPercent, shows("Maximum Capacity", in: "Battery") {
-                LabeledContent {
-                    Text(Double(maxCap) / 100, format: .percent)
-                        .monospacedDigit()
-                } label: {
-                    Text("Maximum Capacity")
-                }
-            }
-            if let cycles = battery.cycleCount, shows("Cycle Count", in: "Battery") {
-                LabeledContent {
-                    Text(cycles, format: .number)
-                } label: {
-                    Text("Cycle Count")
-                }
-            }
-            if let condition = battery.condition, shows("Condition", in: "Battery") {
-                LabeledContent {
-                    Text(verbatim: condition)
-                } label: {
-                    Text("Condition")
-                }
-            }
-        } header: {
-            Text("Battery")
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Localized by Foundation (e.g. "3 days, 4 hr" / Arabic equivalents), never hand-built English units.
@@ -301,20 +339,17 @@ private struct MemoryDistributionBar: View {
             let compRatio = Double(health.compressedMemory) / total
             let availRatio = Double(health.availableMemory) / total
 
+            let ratios = [appRatio, wiredRatio, compRatio, availRatio]
+            let gaps = max(0, ratios.count { $0 > 0 } - 1)
+            let width =
+                max(0, geometry.size.width - CGFloat(gaps)) / max(1, appRatio + wiredRatio + compRatio + availRatio)
             HStack(spacing: 1) {
-                Rectangle()
-                    .fill(Color.blue)
-                    .frame(width: max(0, geometry.size.width * appRatio))
-                Rectangle()
-                    .fill(Color.purple)
-                    .frame(width: max(0, geometry.size.width * wiredRatio))
-                Rectangle()
-                    .fill(Color.orange)
-                    .frame(width: max(0, geometry.size.width * compRatio))
-                Rectangle()
-                    .fill(Color.green.opacity(0.8))
-                    .frame(width: max(0, geometry.size.width * availRatio))
+                if appRatio > 0 { Color.instrument.frame(width: width * appRatio) }
+                if wiredRatio > 0 { Color.purple.frame(width: width * wiredRatio) }
+                if compRatio > 0 { Color.orange.frame(width: width * compRatio) }
+                if availRatio > 0 { Color.green.frame(width: width * availRatio) }
             }
+            .feedbackMotion(value: ratios)
         }
     }
 }

@@ -47,6 +47,7 @@ struct RuleReviewView<MoreActions: View>: View {
             }
             .pageSearch(text: $searchText, prompt: "Search by Name or Location", section: section)
             .toolbar { toolbar }
+            .animation(nil, value: showsInspector)
             .detailsPanel(isPresented: $showsInspector, width: 280) {
                 ReviewInspector(candidates: highlightedCandidates, session: session)
             }
@@ -80,23 +81,8 @@ struct RuleReviewView<MoreActions: View>: View {
 
     @ViewBuilder private var state: some View {
         if session.lastScanned == nil && !isScanning {
-            ContentUnavailableView {
-                Label {
-                    Text(section.title)
-                } icon: {
-                    Image(systemName: section.symbol)
-                }
-            } description: {
-                Text(introduction)
-            } actions: {
-                Button {
-                    Task { await session.scan() }
-                } label: {
-                    Text("Scan")
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .accessibilityIdentifier("review.scan")
+            ScanPrompt(section: section, description: introduction) {
+                Task { await session.scan() }
             }
         } else if session.groups.isEmpty, case .scanning(let completed, let total) = session.phase {
             VStack(spacing: 12) {
@@ -125,6 +111,12 @@ struct RuleReviewView<MoreActions: View>: View {
     }
 
     private var table: some View {
+        GeometryReader { bounds in
+            table(compact: bounds.size.width < 650)
+        }
+    }
+
+    private func table(compact: Bool) -> some View {
         Table(of: ReviewRow.self, selection: $highlighted, sortOrder: $sortOrder) {
             TableColumn(Text("Name"), value: \.name) { row in
                 HStack(spacing: 6) {
@@ -132,14 +124,14 @@ struct RuleReviewView<MoreActions: View>: View {
                     ReviewNameCell(row: row)
                 }
             }
-            .width(min: 240, ideal: 360)
+            .width(min: 146, ideal: 360)
 
             TableColumn(Text("Size"), value: \.size) { row in
                 SizeText(bytes: row.size)
                     .fontWeight(row.candidate == nil ? .semibold : .regular)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .width(min: 70, ideal: 90)
+            .width(compact ? 72 : 88)
 
             TableColumn(Text("Status")) { row in
                 if let candidate = row.candidate {
@@ -151,7 +143,7 @@ struct RuleReviewView<MoreActions: View>: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .width(min: 90, ideal: 120)
+            .width(compact ? 94 : 174)
 
             TableColumn(Text("Modified"), value: \.modifiedSort) { row in
                 if row.modifiedSort > .distantPast {
@@ -163,7 +155,7 @@ struct RuleReviewView<MoreActions: View>: View {
                         .accessibilityLabel(Text("Unknown"))
                 }
             }
-            .width(min: 90, ideal: 110)
+            .width(compact ? 86 : 116)
 
         } rows: {
             ForEach(visibleGroups) { group in
@@ -305,16 +297,14 @@ struct RuleReviewView<MoreActions: View>: View {
                 Text("Still scanning…")
                     .accessibilityIdentifier("review.scanning")
             } else {
-                Text("\(session.selectedCount) items included")
-                Text(verbatim: "·").foregroundStyle(.tertiary).accessibilityHidden(true)
-                Text("Frees about \(session.selectedBytes.formatted(.byteCount(style: .file)))")
+                SelectionReadout(count: session.selectedCount, bytes: session.selectedBytes, included: true)
                 if let scanned = session.lastScanned {
-                    Text(verbatim: "·").foregroundStyle(.tertiary).accessibilityHidden(true)
+                    Spacer()
                     Text("Scanned \(scanned.formatted(.relative(presentation: .named)))")
                         .foregroundStyle(.secondary)
                 }
             }
-            Spacer()
+            if session.lastScanned == nil || isBusy { Spacer() }
         }
         .font(.callout)
         .padding(.horizontal, 20)

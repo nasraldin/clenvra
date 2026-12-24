@@ -7,9 +7,11 @@ struct VolumeBarsView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            ForEach(session.volumes) { volume in
-                VolumeRow(volume: volume)
+            ViewThatFits(in: .vertical) {
+                volumeList.fixedSize(horizontal: false, vertical: true)
+                ScrollView { volumeList }.frame(height: 136)
             }
+            .frame(maxHeight: 136)
             HStack {
                 Picker(selection: targetBinding) {
                     ForEach(session.targets) { target in
@@ -23,6 +25,14 @@ struct VolumeBarsView: View {
                 .accessibilityIdentifier("storage.target")
                 .visibleLabel("Scan")
                 Spacer()
+            }
+        }
+    }
+
+    private var volumeList: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(session.volumes) { volume in
+                VolumeRow(volume: volume)
             }
         }
     }
@@ -89,32 +99,45 @@ private struct TargetLabel: View {
     }
 }
 
-private struct VolumeRow: View {
+struct VolumeRow: View {
     let volume: Volume
+    var featured = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: featured ? 12 : 6) {
             HStack(alignment: .firstTextBaseline) {
                 Label {
-                    Text(verbatim: volume.name).font(.headline)
+                    Text(verbatim: volume.name).font(featured ? .title2.bold() : .headline).lineLimit(1).truncationMode(
+                        .middle)
                 } icon: {
-                    Image(systemName: volume.symbol)
+                    Image(systemName: volume.symbol).foregroundStyle(Color.instrument)
                 }
                 Spacer()
-                Text(
-                    "\(volume.availableCapacity.formatted(.byteCount(style: .file))) available of \(volume.totalCapacity.formatted(.byteCount(style: .file)))"
-                )
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
+                if featured {
+                    Text(volume.availableCapacity, format: .byteCount(style: .file))
+                        .font(.title.weight(.semibold))
+                        .monospacedDigit()
+                        .contentTransition(.numericText())
+                        .feedbackMotion(value: volume.availableCapacity)
+                    Text("free of \(volume.totalCapacity.formatted(.byteCount(style: .file)))")
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                } else {
+                    Text(
+                        "\(volume.availableCapacity.formatted(.byteCount(style: .file))) available of \(volume.totalCapacity.formatted(.byteCount(style: .file)))"
+                    )
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                }
             }
             .accessibilityElement(children: .combine)
             // The legend below states the same numbers; the bar itself is decorative for assistive technologies.
-            CapacityBar(volume: volume)
-                .frame(height: 10)
+            CapacityBar(volume: volume, graduated: featured)
+                .frame(height: featured ? 20 : 10)
                 .accessibilityHidden(true)
             HStack(spacing: 14) {
-                legend(color: .accentColor) {
+                legend(color: .instrument) {
                     Text("Used \(volume.usedExcludingPurgeable.formatted(.byteCount(style: .file)))")
                 }
                 if volume.purgeableEstimate > 0 {
@@ -126,7 +149,8 @@ private struct VolumeRow: View {
                     Text("Free \(volume.availableCapacity.formatted(.byteCount(style: .file)))")
                 }
             }
-            .font(.caption)
+            .font(.callout)
+            .monospacedDigit()
             .foregroundStyle(.secondary)
             .accessibilityElement(children: .combine)
         }

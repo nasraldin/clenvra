@@ -3,10 +3,9 @@ import XCTest
 
 /// The sidebar pages in display order, as their `sidebar.<id>` / `section.<id>` identifiers.
 let allSections = [
-    "overview", "cleanup", "developer", "developerTools", "largeFiles", "downloads", "duplicates", "similarPhotos",
-    "otherClutter", "recentItems", "appRecentItems", "storage", "disks",
-    "applications", "leftovers", "extensions", "startup", "system", "processes", "security", "permissions", "snapshots",
-    "activity",
+    "overview", "activity", "cleanup", "largeFiles", "downloads", "duplicates", "similarPhotos", "otherClutter",
+    "recentItems", "appRecentItems", "storage", "disks", "snapshots", "applications", "leftovers", "extensions",
+    "startup", "system", "processes", "security", "permissions", "developer", "developerTools", "virtualMachines",
 ]
 
 enum Appearance: String, CaseIterable {

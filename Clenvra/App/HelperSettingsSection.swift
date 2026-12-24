@@ -22,15 +22,15 @@ struct HelperSettingsSection: View {
 
     var body: some View {
         Section {
-            LabeledContent {
-                actions
-            } label: {
+            HStack(spacing: 0) {
                 Label {
                     Text(statusTitle)
                 } icon: {
                     Image(systemName: status == .enabled ? "checkmark.shield" : "shield")
                         .foregroundStyle(status == .enabled ? .green : .secondary)
                 }
+                Spacer(minLength: 14)
+                actions
             }
             if case .connected(let version) = connection, version != HelperIdentity.protocolVersion {
                 Text("The installed helper is from another version of Clenvra. Remove it and install it again.")

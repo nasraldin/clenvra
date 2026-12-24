@@ -2,6 +2,12 @@ import ClenvraKit
 import SwiftUI
 
 extension Volume {
+    /// Match the capacity scale, which draws purgeable space separately.
+    var actualFreeRatio: Double {
+        guard totalCapacity > 0 else { return 0 }
+        return Double(availableCapacity) / Double(totalCapacity)
+    }
+
     /// Share of the volume macOS can make available, counting purgeable space as free (as macOS does when it needs room).
     var freeRatio: Double {
         guard totalCapacity > 0 else { return 0 }
@@ -9,96 +15,71 @@ extension Volume {
     }
 }
 
-/// One volume: name, "X free of Y" (large for the startup disk), and a used / purgeable / free bar.
-struct OverviewVolumeRow: View {
-    let volume: Volume
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Label {
-                    Text(verbatim: volume.name).font(.headline)
-                } icon: {
-                    Image(systemName: volume.symbol)
-                }
-                Spacer()
-                if volume.isRoot {
-                    Text(volume.availableCapacity, format: .byteCount(style: .file))
-                        .font(.largeTitle)
-                        .monospacedDigit()
-                    Text("free of \(volume.totalCapacity.formatted(.byteCount(style: .file)))")
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                } else {
-                    Text(
-                        "\(volume.availableCapacity.formatted(.byteCount(style: .file))) free of \(volume.totalCapacity.formatted(.byteCount(style: .file)))"
-                    )
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-                }
-            }
-            CapacityBar(volume: volume)
-                .frame(height: 8)
-                .accessibilityElement()
-                .accessibilityLabel(
-                    Text(
-                        "Used \(volume.usedExcludingPurgeable.formatted(.byteCount(style: .file))), purgeable \(volume.purgeableEstimate.formatted(.byteCount(style: .file))), free \(volume.availableCapacity.formatted(.byteCount(style: .file)))"
-                    ))
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isStaticText)
-        .accessibilityIdentifier("overview.volume")
-    }
-}
-
-/// A recommendation card: symbol, title, one-line explanation, size if any, and a button into the section.
-struct OverviewRecommendationTile: View {
+/// A single review destination with its estimate and explanation.
+struct OverviewRecommendationRow: View {
     let recommendation: OverviewRecommendations.Recommendation
+    let tool: ToolStorage?
     let navigate: (AppSection) -> Void
 
-    var body: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .firstTextBaseline) {
-                    Label {
-                        title.font(.headline)
-                    } icon: {
-                        Image(systemName: symbol)
-                            .symbolRenderingMode(.hierarchical)
-                    }
-                    Spacer()
-                    if let bytes = recommendation.bytes {
-                        SizeText(bytes: bytes).font(.headline)
-                    }
-                }
-                explanation
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                Button {
-                    navigate(recommendation.destination.section)
-                } label: {
-                    Text("Show in \(Text(recommendation.destination.section.title))")
-                }
-                .accessibilityIdentifier("overview.recommendation.\(recommendation.id)")
-            }
-            .frame(maxWidth: .infinity, minHeight: 110, alignment: .leading)
-            .padding(4)
-        }
+    private var destination: AppSection {
+        if case .toolCommand = recommendation.kind { return .developerTools }
+        return recommendation.destination.section
     }
 
-    private var symbol: String {
-        switch recommendation.kind {
-        case .lowDiskSpace: "externaldrive.badge.exclamationmark"
-        case .cleanupItems: "sparkles"
-        case .developerItems: "hammer"
-        case .toolCommand: "terminal"
-        case .reviewItem: "exclamationmark.triangle"
-        case .startupLeftovers: "power"
-        case .securityAttention: "lock.shield"
+    var body: some View {
+        Button {
+            navigate(destination)
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: tool?.category.symbol ?? destination.symbol)
+                    .symbolRenderingMode(.monochrome)
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(Color.instrument)
+                    .frame(width: 24)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 4) {
+                    title.font(.body.weight(.medium))
+                    if let explanation {
+                        explanation
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                Spacer(minLength: 8)
+                if let tool {
+                    HStack(spacing: 8) {
+                        if tool.olderRuntime { Text("Older") }
+                        if let date = tool.lastUsed {
+                            Text("Last used \(date, format: .relative(presentation: .numeric))")
+                        }
+                    }
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+                }
+                if let bytes = recommendation.bytes {
+                    SizeText(bytes: bytes).font(.headline).fixedSize().frame(minWidth: 90, alignment: .trailing)
+                }
+                Image(systemName: "chevron.forward")
+                    .font(.caption.bold()).foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, 8)
+            .frame(minHeight: 38)
+            .contentShape(.rect)
         }
+        .buttonStyle(ReviewRowStyle())
+        .help(rowHelp)
+        .accessibilityHint(Text("Show in \(Text(destination.title))"))
+        .accessibilityIdentifier("overview.recommendation.\(recommendation.id)")
+    }
+
+    private var rowHelp: Text {
+        if case .toolCommand(_, _, let command) = recommendation.kind {
+            return Text(verbatim: command)
+        }
+        return Text("Show in \(Text(destination.title))")
     }
 
     private var title: Text {
@@ -113,7 +94,7 @@ struct OverviewRecommendationTile: View {
         }
     }
 
-    private var explanation: Text {
+    private var explanation: Text? {
         switch recommendation.kind {
         case .lowDiskSpace(let ratio):
             Text(
@@ -123,8 +104,7 @@ struct OverviewRecommendationTile: View {
             Text("\(count) safe items that apps recreate when needed.")
         case .developerItems(let count):
             Text("\(count) safe items that your tools rebuild when needed.")
-        case .toolCommand(_, _, let command):
-            Text("The tool’s own command can shrink it: \u{2066}\(command)\u{2069}")
+        case .toolCommand: nil
         case .reviewItem(let name):
             Text("\u{2068}\(name)\u{2069} is not selected automatically. Check whether you still need it.")
         case .startupLeftovers(let count):
@@ -152,7 +132,9 @@ struct OverviewHealthLine: View {
             }
             if let startupVolume {
                 Label {
-                    Text("\(startupVolume.freeRatio.formatted(.percent.precision(.fractionLength(0)))) of disk free")
+                    Text(
+                        "\(startupVolume.actualFreeRatio.formatted(.percent.precision(.fractionLength(0)))) of disk free"
+                    )
                 } icon: {
                     Image(systemName: "internaldrive")
                 }
@@ -185,5 +167,20 @@ struct OverviewHealthLine: View {
         case .warning: "Warning"
         case .critical: "Critical"
         }
+    }
+}
+
+struct ReviewRowStyle: ButtonStyle {
+    @State private var hovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .background {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(Color.primary.opacity(configuration.isPressed ? 0.11 : hovered ? 0.06 : 0))
+                    .padding(.horizontal, -8)
+            }
+            .onHover { hovered = $0 }
+            .feedbackMotion(value: hovered)
     }
 }

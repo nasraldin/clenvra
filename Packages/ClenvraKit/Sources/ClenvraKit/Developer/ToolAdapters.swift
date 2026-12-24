@@ -313,20 +313,45 @@ struct SimulatorAdapter: ToolAdapter {
         return DeviceSummary(unavailableCount: count, unavailableBytes: bytes)
     }
 
+    /// simctl can report both a Ready and an Unusable UUID for the same disk image.
+    /// Only suppress the stale record when the installation is unambiguously the same.
+    private struct RuntimeImage: Hashable {
+        let path: String
+        let identifier: String
+        let build: String
+
+        init?(_ runtime: [String: Any]) {
+            guard let path = runtime["path"] as? String, path.hasPrefix("/"),
+                let identifier = runtime["runtimeIdentifier"] as? String, !identifier.isEmpty,
+                let build = runtime["build"] as? String, !build.isEmpty
+            else { return nil }
+            self.path = path
+            self.identifier = identifier
+            self.build = build
+        }
+    }
+
     /// One row per runtime from `simctl runtime list -j`, sorted by identifier; malformed entries are skipped.
     /// A runtime gets `simctl runtime delete <uuid>` only when simctl marks it deletable and names it by a UUID, so
     /// nothing else (such as `all` or an option) can ever reach the command line.
     static func parseRuntimes(_ output: String, xcrun: String = "/usr/bin/xcrun") -> [ToolStorage] {
         guard let runtimes = LenientJSON.object(output) else { return [] }
+        var readyImages = Set<RuntimeImage>()
         let versions = runtimes.values.compactMap { value -> (String, String)? in
             guard let runtime = value as? [String: Any], let identifier = runtime["runtimeIdentifier"] as? String,
                 let version = runtime["version"] as? String, runtime["state"] as? String == "Ready",
                 let platform = identifier.split(separator: ".").last?.split(separator: "-").first
             else { return nil }
+            if let image = RuntimeImage(runtime) { readyImages.insert(image) }
             return (String(platform), version)
         }
         return runtimes.keys.sorted().compactMap { key -> ToolStorage? in
             guard let runtime = runtimes[key] as? [String: Any] else { return nil }
+            if runtime["state"] as? String == "Unusable", let image = RuntimeImage(runtime),
+                readyImages.contains(image)
+            {
+                return nil
+            }
             let platform = (runtime["runtimeIdentifier"] as? String)
                 .flatMap { $0.split(separator: ".").last?.split(separator: "-").first }
                 .map(String.init)

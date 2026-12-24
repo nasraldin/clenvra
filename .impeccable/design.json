@@ -1,0 +1,147 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-24T19:04:49.818716+00:00",
+  "title": "Design System: Clenvra for Mac",
+  "extensions": {
+    "colorMeta": {
+      "instrument": {
+        "role": "primary",
+        "displayName": "Ocean blue",
+        "tonalRamp": [
+          "oklch(15% 0.1177 244.21)",
+          "oklch(26% 0.1177 244.21)",
+          "oklch(38% 0.1177 244.21)",
+          "oklch(49% 0.1177 244.21)",
+          "oklch(61% 0.1177 244.21)",
+          "oklch(72% 0.1177 244.21)",
+          "oklch(84% 0.1177 244.21)",
+          "oklch(95% 0.1177 244.21)"
+        ]
+      },
+      "instrument-dark": {
+        "role": "primary",
+        "displayName": "Light cyan",
+        "tonalRamp": [
+          "oklch(15% 0.1259 228.43)",
+          "oklch(26% 0.1259 228.43)",
+          "oklch(38% 0.1259 228.43)",
+          "oklch(49% 0.1259 228.43)",
+          "oklch(61% 0.1259 228.43)",
+          "oklch(72% 0.1259 228.43)",
+          "oklch(84% 0.1259 228.43)",
+          "oklch(95% 0.1259 228.43)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "title": {
+        "displayName": "Title",
+        "purpose": "Scan prompts"
+      },
+      "row": {
+        "displayName": "Row",
+        "purpose": "Scan destinations"
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Descriptions"
+      },
+      "sidebar-symbol": {
+        "displayName": "Sidebar Symbol",
+        "purpose": "Named sidebar entries"
+      },
+      "review-symbol": {
+        "displayName": "Review Symbol",
+        "purpose": "Scan and recommendation rows"
+      }
+    },
+    "motion": [
+      {
+        "name": "feedback",
+        "value": "easeOut 160ms",
+        "purpose": "Status and hover"
+      },
+      {
+        "name": "expansion",
+        "value": "smooth 200ms",
+        "purpose": "Group disclosure"
+      },
+      {
+        "name": "panel",
+        "value": "smooth 220ms",
+        "purpose": "Sidebar and inspector"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Scan",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Begin a read-only scan.",
+      "html": "<button class=\"ds-button-primary\"><svg viewBox=\"0 0 20 20\" width=\"17\" height=\"17\" stroke=\"currentColor\" fill=\"none\" stroke-width=\"1.6\" aria-hidden=\"true\"><path d=\"M2 8V4Q2 2 4 2H8M12 2H16Q18 2 18 4V8M18 12V16Q18 18 16 18H12M8 18H4Q2 18 2 16V12\"/></svg>Scan Everything</button>",
+      "css": ".ds-button-primary{font:13px system-ui;display:flex;align-items:center;gap:8px;background:#05639c;color:white;border:0;border-radius:24px;padding:6px 18px}.ds-button-primary:hover{filter:brightness(.92)}.ds-button-primary:active{filter:brightness(.84)}.ds-button-primary:focus-visible{outline:2px solid #05639c;outline-offset:2px}"
+    },
+    {
+      "name": "Search",
+      "kind": "input",
+      "refersTo": "search",
+      "description": "Filter the active page.",
+      "html": "<input class=\"ds-search\" type=\"search\" aria-label=\"Search Clenvra\" placeholder=\"Search Clenvra\">",
+      "css": ".ds-search{font:13px system-ui;width:220px;border-radius:8px;border:1px solid #8888;background:Canvas;color:CanvasText;padding:5px 8px}.ds-search:hover{filter:brightness(.92)}.ds-search:active{filter:brightness(.84)}.ds-search:focus-visible{outline:2px solid #05639c;outline-offset:2px}"
+    },
+    {
+      "name": "Compact sidebar",
+      "kind": "nav",
+      "refersTo": "compact-navigation",
+      "description": "Selected destination with accessible name.",
+      "html": "<button class=\"ds-compact-navigation\" aria-label=\"Activity\" aria-current=\"page\"><svg width=\"17\" height=\"17\" viewBox=\"0 0 20 20\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" fill=\"none\"><path d=\"M2 8a8 8 0 1 1 1 6M2 4v4h4M10 6v5l3 1\"/></svg></button>",
+      "css": ".ds-compact-navigation{font:13px system-ui;width:44px;height:38px;border:0;border-radius:11px;background:rgb(2% 39% 61% / .16);color:#05639c}.ds-compact-navigation:hover{filter:brightness(.92)}.ds-compact-navigation:active{filter:brightness(.84)}.ds-compact-navigation:focus-visible{outline:2px solid #05639c;outline-offset:2px}"
+    },
+    {
+      "name": "Review destination",
+      "kind": "button",
+      "refersTo": "review-row",
+      "description": "Open a completed scan.",
+      "html": "<button class=\"ds-review-row\">System Junk<span><svg width=\"12\" height=\"12\" viewBox=\"0 0 12 12\" fill=\"none\" stroke=\"currentColor\"><path d=\"M4 1l5 5-5 5\"/></svg></span></button>",
+      "css": ".ds-review-row{font:13px system-ui;display:flex;align-items:center;justify-content:space-between;gap:12px;border:0;background:transparent;color:inherit;font-weight:500;padding:10px 8px;border-radius:8px}.ds-review-row:hover{filter:brightness(.92)}.ds-review-row:active{filter:brightness(.84)}.ds-review-row:focus-visible{outline:2px solid #05639c;outline-offset:2px}.ds-review-row:hover{background:rgb(128 128 128 / .06)}.ds-review-row:active{background:rgb(128 128 128 / .11)}"
+    },
+    {
+      "name": "Capacity scale",
+      "kind": "custom",
+      "refersTo": "capacity",
+      "description": "Illustration of used, purgeable and free segments.",
+      "html": "<div class=\"ds-capacity\" role=\"img\" aria-label=\"Example capacity scale\"></div>",
+      "css": ".ds-capacity{font:13px system-ui;height:20px;min-width:240px;border-radius:10px;background:repeating-linear-gradient(90deg,#fff9 0 1px,transparent 1px 10%),repeating-linear-gradient(90deg,#fff6 0 1px,transparent 1px 1%) bottom/100% 34% no-repeat,linear-gradient(90deg,#05639c 0 78%,#ff9500 78% 81%,#8884 81%)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The storage instrument",
+    "overview": "Clenvra makes disk measurements easy to compare. A proportional scale shows where the space goes. Rows put names on the leading edge and quantities and status on the trailing edge.\n\nA scan starts with a description and a clear action. Completed rows open the relevant review page. Selection totals change in place so people can see the impact of a choice before confirming it.",
+    "keyCharacteristics": [
+      "Aligned values with tabular digits",
+      "Native controls and hierarchical SF Symbols",
+      "Mirrored layout for Arabic"
+    ],
+    "rules": [
+      {
+        "name": "The Measurement Rule",
+        "body": "Pair each capacity segment with a labeled value. Calculate displayed free space separately from purgeable estimates.",
+        "section": "colors"
+      },
+      {
+        "name": "The Reading Direction Rule",
+        "body": "Mirror navigation, measurements and row alignment in Arabic. Keep filesystem paths left to right and truncate them in the middle.",
+        "section": "layout"
+      }
+    ],
+    "dos": [
+      "Do keep scan progress, completion and selection visible in context.",
+      "Do pair status colors with text or symbols."
+    ],
+    "donts": [
+      "Don't count purgeable bytes twice.",
+      "Don't hide the selected destination when the sidebar collapses to icons."
+    ]
+  }
+}

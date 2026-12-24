@@ -16,32 +16,17 @@ enum OverviewArea: CaseIterable, Identifiable {
         case unavailable
     }
 
-    var title: LocalizedStringResource {
-        switch self {
-        case .cleanup: "Cleanup"
-        case .developer: "Developer build data"
-        case .tools: "Developer tool storage"
-        case .startup: "Startup"
-        case .security: "Security"
-        }
-    }
+    var title: LocalizedStringResource { section.title }
 
-    var symbol: String {
-        switch self {
-        case .cleanup: "sparkles"
-        case .developer: "hammer"
-        case .tools: "terminal"
-        case .startup: "power"
-        case .security: "lock.shield"
-        }
-    }
+    var symbol: String { section.symbol }
 
     var section: AppSection {
         switch self {
         case .cleanup: .cleanup
-        case .developer, .tools: .developer
+        case .developer: .developer
+        case .tools: .developerTools
         case .startup: .startup
-        case .security: .system
+        case .security: .security
         }
     }
 
@@ -109,46 +94,52 @@ struct OverviewScanList: View {
     let navigate: (AppSection) -> Void
 
     var body: some View {
-        // A grid keeps the status column aligned whatever the title length in each language.
-        Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 12) {
+        VStack(spacing: 0) {
             ForEach(OverviewArea.allCases) { area in
-                row(area)
-                if area != OverviewArea.allCases.last { Divider() }
+                let state = area.state(in: environment)
+                if area != OverviewArea.allCases.first { Divider().padding(.leading, 36) }
+                Group {
+                    if state == .done {
+                        Button {
+                            navigate(area.section)
+                        } label: {
+                            row(area, state: state)
+                        }
+                        .buttonStyle(ReviewRowStyle())
+                        .help(Text("Show \(Text(area.title))"))
+                        .accessibilityIdentifier("overview.area.\(area)")
+                    } else {
+                        row(area, state: state)
+                    }
+                }
+                .feedbackMotion(value: state)
             }
         }
     }
 
-    private func row(_ area: OverviewArea) -> some View {
-        GridRow {
-            statusIcon(area.state(in: environment))
-                .frame(width: 18)
-            Label {
-                Text(area.title)
-            } icon: {
-                Image(systemName: area.symbol)
-            }
+    private func row(_ area: OverviewArea, state: OverviewArea.State) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: area.symbol)
+                .font(.system(size: 16, weight: .medium))
+                .symbolRenderingMode(.monochrome)
+                .foregroundStyle(Color.instrument)
+                .frame(width: 24)
+                .accessibilityHidden(true)
+            Text(area.title).fontWeight(.medium)
+            Spacer(minLength: 8)
             headline(area)
+                .monospacedDigit()
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Group {
-                if area.state(in: environment) == .done {
-                    Button {
-                        navigate(area.section)
-                    } label: {
-                        Label {
-                            Text("Show \(Text(area.title))")
-                        } icon: {
-                            Image(systemName: "chevron.forward")
-                        }
-                        .labelStyle(.iconOnly)
-                    }
-                    .buttonStyle(.borderless)
-                    .help(Text("Show \(Text(area.title))"))
-                    .accessibilityIdentifier("overview.area.\(area)")
-                }
-            }
+                .multilineTextAlignment(.trailing)
+            statusIcon(state).frame(width: 16)
+            Image(systemName: "chevron.forward")
+                .opacity(state == .done ? 1 : 0)
+                .font(.caption.bold()).foregroundStyle(.secondary)
+                .accessibilityHidden(true)
         }
+        .padding(.vertical, 8)
+        .frame(minHeight: 38)
+        .contentShape(.rect)
     }
 
     @ViewBuilder

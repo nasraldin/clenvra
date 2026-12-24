@@ -158,6 +158,7 @@ extension CleanupCategory {
 struct CapacityBar: View {
     let volume: Volume
 
+    var graduated = false
     @Environment(\.layoutDirection) private var layoutDirection
 
     var body: some View {
@@ -169,7 +170,7 @@ struct CapacityBar: View {
             context.fill(background, with: .color(.secondary.opacity(0.25)))
             context.clip(to: background)
             let segments: [(start: Double, length: Double, color: Color)] = [
-                (0, used, .accentColor), (used, min(purgeable, 1 - used), .orange),
+                (0, used, .instrument), (used, min(purgeable, 1 - used), .orange),
             ]
             for segment in segments where segment.length > 0 {
                 var x = segment.start * size.width
@@ -177,6 +178,24 @@ struct CapacityBar: View {
                 if layoutDirection == .rightToLeft { x = size.width - x - width }
                 context.fill(
                     Path(CGRect(x: x, y: 0, width: width, height: size.height)), with: .color(segment.color))
+            }
+            if graduated {
+                for step in 1..<100 {
+                    let major = step.isMultiple(of: 10)
+                    let height = major ? size.height : size.height * 0.25
+                    let x = size.width * CGFloat(step) / 100
+                    // Preserve narrow purgeable segments, even when they land on a major tick.
+                    let position = Double(step) / 100
+                    let fraction = layoutDirection == .rightToLeft ? 1 - position : position
+                    if purgeable > 0, fraction >= used - 0.5 / size.width,
+                        fraction <= used + purgeable + 0.5 / size.width
+                    {
+                        continue
+                    }
+                    let tick = CGRect(x: x - 0.5, y: size.height - height, width: 1, height: height)
+                    context.fill(
+                        Path(tick), with: .color(Color(nsColor: .windowBackgroundColor).opacity(major ? 0.58 : 0.32)))
+                }
             }
         }
         .accessibilityHidden(true)
@@ -217,22 +236,33 @@ struct ScanPrompt: View {
     let action: () -> Void
 
     var body: some View {
-        ContentUnavailableView {
-            Label {
-                Text(section.title)
-            } icon: {
-                Image(systemName: section.symbol)
-            }
-        } description: {
+        VStack(spacing: 14) {
+            Image(systemName: section.symbol)
+                .font(.system(size: 48, weight: .medium))
+                .foregroundStyle(Color.instrument)
+                .accessibilityHidden(true)
+            Text(section.title)
+                .font(.title.bold())
+                .accessibilityAddTraits(.isHeader)
             Text(description)
-        } actions: {
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 390)
             Button(action: action) {
-                Text(buttonTitle)
+                Label {
+                    Text(buttonTitle)
+                } icon: {
+                    Image(systemName: "viewfinder")
+                }.padding(.horizontal, 8)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .accessibilityIdentifier("review.scan")
         }
+        .padding(24)
     }
 }
 
@@ -244,5 +274,59 @@ extension View {
             Text(title)
             labelsHidden()
         }
+    }
+}
+
+extension Color {
+    static let instrument = Color(
+        nsColor: NSColor(name: nil) { appearance in
+            if appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
+                return NSColor(srgbRed: 0.32, green: 0.79, blue: 0.98, alpha: 1)
+            }
+            return NSColor(srgbRed: 0.02, green: 0.39, blue: 0.61, alpha: 1)
+        })
+}
+
+private struct WorkspaceStyle: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content
+            .tint(Color.instrument)
+            .environment(\.defaultMinListRowHeight, 34)
+            .tableStyle(.inset(alternatesRowBackgrounds: false))
+            .listStyle(.inset)
+            .symbolRenderingMode(.hierarchical)
+            .transaction { transaction in
+                if reduceMotion {
+                    transaction.animation = nil
+                    transaction.disablesAnimations = true
+                }
+            }
+    }
+}
+
+private struct FeedbackMotion<Value: Equatable>: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let value: Value
+
+    func body(content: Content) -> some View {
+        content.animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: value)
+    }
+}
+
+extension View {
+    func workspaceStyle() -> some View { modifier(WorkspaceStyle()) }
+
+    func feedbackMotion<Value: Equatable>(value: Value) -> some View {
+        modifier(FeedbackMotion(value: value))
+    }
+}
+
+extension View {
+    func reviewGroup() -> some View {
+        padding(.horizontal, 16)
+            .padding(.vertical, 4)
+            .background(.quaternary.opacity(0.45), in: .rect(cornerRadius: 14))
     }
 }

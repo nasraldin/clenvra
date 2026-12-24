@@ -14,14 +14,16 @@ struct PermissionsGuideView: View {
     @State private var fullDiskAccess = FullDiskAccess.Status.unknown
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Before you start")
-                    .font(.title2.bold())
+                    .font(.title.bold())
                 Text("macOS asks before an app can look at some of your files. Here is what you may see, and why.")
                     .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
+            Divider()
             point(symbol: "lock.shield", title: "Full Disk Access (recommended)") {
                 Text(
                     "Lets scans include folders macOS protects, such as Safari, Mail and Messages data. Clenvra only reads them to measure space; nothing is removed without your review."
@@ -53,6 +55,7 @@ struct PermissionsGuideView: View {
 
             Text("Clenvra never asks for your password, never runs in the background, and sends nothing off your Mac.")
                 .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
                 .foregroundStyle(.secondary)
 
             HStack {
@@ -62,12 +65,15 @@ struct PermissionsGuideView: View {
                 } label: {
                     Text("Continue")
                 }
+                .controlSize(.large)
+                .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("guide.continue")
             }
         }
-        .padding(28)
-        .frame(width: 520)
+        .padding(24)
+        .frame(width: 560)
+        .workspaceStyle()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("permissionsGuide")
         .task { await refresh() }
@@ -82,7 +88,7 @@ struct PermissionsGuideView: View {
     ) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Image(systemName: symbol)
-                .font(.title3)
+                .font(.title2.weight(.medium))
                 .foregroundStyle(.tint)
                 .frame(width: 28)
                 .accessibilityHidden(true)

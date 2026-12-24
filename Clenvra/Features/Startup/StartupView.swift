@@ -38,6 +38,7 @@ struct StartupView: View {
             }
             .pageSearch(text: $searchText, prompt: "Search Startup Items", section: .startup)
             .toolbar { toolbar }
+            .animation(nil, value: showsInspector)
             .detailsPanel(isPresented: $showsInspector, width: 300) {
                 StartupInspector(
                     item: highlightedItems.count == 1 ? highlightedItems.first : nil, session: session,
@@ -111,11 +112,18 @@ struct StartupView: View {
     // MARK: - Table
 
     private var table: some View {
+        GeometryReader { bounds in
+            table(compact: bounds.size.width < 620)
+        }
+    }
+
+    private func table(compact: Bool) -> some View {
+        // Let Name absorb the remaining width so rounding cannot push Status offscreen.
         Table(of: StartupRow.self, selection: $highlighted) {
             TableColumn(Text("Name")) { row in
                 StartupNameCell(row: row, ownerName: row.item.flatMap(ownerName))
             }
-            .width(min: 220, ideal: 320)
+            .width(min: 144, ideal: 320)
 
             TableColumn(Text("Runs")) { row in
                 if let item = row.item {
@@ -126,17 +134,18 @@ struct StartupView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .width(min: 100, ideal: 130)
+            .width(compact ? 106 : 148)
 
             TableColumn(Text("Status")) { row in
                 if let item = row.item {
                     StartupStatus(item: item, session: session)
                 } else if let group = row.group {
                     Text(group.statusSummary)
+                        .lineLimit(2)
                         .foregroundStyle(.secondary)
                 }
             }
-            .width(min: 140, ideal: 200)
+            .width(compact ? 140 : 224)
         } rows: {
             ForEach(visibleGroups, id: \.group) { entry in
                 DisclosureTableRow(
@@ -474,7 +483,7 @@ private struct StartupStatus: View {
 
     var body: some View {
         Label {
-            Text(title)
+            Text(title).lineLimit(2)
         } icon: {
             Image(systemName: symbol)
                 .foregroundStyle(item.programState == .missing ? .orange : .secondary)

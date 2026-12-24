@@ -25,14 +25,18 @@ struct MenuBarExtraView: View {
         Button {
             Task { await environment.scheduler.scan(notify: false) }
         } label: {
-            Text(environment.scheduler.isScanning ? "Scanning…" : "Scan Now")
+            Label {
+                Text(environment.scheduler.isScanning ? "Scanning…" : "Scan Now")
+            } icon: {
+                Image(systemName: "viewfinder")
+            }
         }
         .disabled(environment.scheduler.isScanning)
         Button {
             NSApp.activate()
             openWindow(id: "main")
         } label: {
-            Text("Open Clenvra")
+            Label("Open Clenvra", systemImage: "macwindow")
         }
         .task { startup = await Task.detached { VolumeInventory.mountedVolumes().first(where: \.isRoot) }.value }
     }

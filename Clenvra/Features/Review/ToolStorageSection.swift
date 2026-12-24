@@ -28,25 +28,13 @@ struct DeveloperToolsView: View {
             .accessibilityIdentifier("review.results")
             .accessibilityLabel(Text(AppSection.developerTools.title))
             .pageState(isShown: session.phase == .idle && session.rows.isEmpty) {
-                ContentUnavailableView {
-                    Label {
-                        Text(AppSection.developerTools.title)
-                    } icon: {
-                        Image(systemName: AppSection.developerTools.symbol)
-                    }
-                } description: {
-                    Text(
-                        "See how much space npm, pnpm, Homebrew, Docker and your other tools keep, and clean it with each tool’s own command."
-                    )
-                } actions: {
-                    Button {
-                        Task { await session.inspect() }
-                    } label: {
-                        Text("Check Tools")
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .controlSize(.large)
-                    .accessibilityIdentifier("review.scan")
+                ScanPrompt(
+                    section: .developerTools,
+                    description:
+                        "See how much space npm, pnpm, Homebrew, Docker and your other tools keep, and clean it with each tool’s own command.",
+                    buttonTitle: "Check Tools"
+                ) {
+                    Task { await session.inspect() }
                 }
             }
             .pageSearch(text: $searchText, prompt: "Search Tools", section: .developerTools)
