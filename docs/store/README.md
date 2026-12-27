@@ -2,7 +2,7 @@
 
 For the sandboxed edition, use [Clenvra Space](../../Store/README.md) and its [separate listing](space/listing.md). The DMG instructions and screenshots below apply only to the full edition.
 
-See the [release readiness review](readiness.md) for verification results and outstanding blockers.
+See the [release verification record](readiness.md) and [user guide](../guide.md).
 
 Clenvra ships as a signed, notarized download, not through the Mac App Store. The App Store requires the App Sandbox
 and does not allow root helpers (App Review Guidelines 2.4.5); in a sandbox, uninstalling system files, startup and
@@ -13,7 +13,7 @@ extension changes, permissions, developer tool cleanup and Recent Items could no
 | File | What it is | How to remake it |
 |---|---|---|
 | `listing.md` | Name, subtitle, promotional text, keywords, description and release notes, in English and Arabic (Modern Standard Arabic), within Mac App Store limits | Edit by hand; every claim must match a shipped feature |
-| `screenshots/en`, `screenshots/ar` | Eight 2880×1800 images with captions, dark mode | `scripts/store-screenshots.sh` (a throwaway VM with sample files; about 25 minutes) |
+| `screenshots/en`, `screenshots/ar` | Eight 2880×1800 images with captions, dark mode | `scripts/store-screenshots.sh` for post-scan examples in a disposable VM. Version 1.2 uses fresh Overview and introductory screens composed with scripts/store/compose.py. |
 
 ## Release steps
 

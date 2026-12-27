@@ -1,4 +1,12 @@
-# Clenvra 1.0.0 release review
+# Clenvra 1.2 verification
+
+The direct download is Clenvra-1.2.dmg (build 12, arm64, minimum macOS 26). Developer ID signature checks passed for the app and helper. Apple accepted the DMG under submission f116edb4-1735-4372-9f38-472d55c1d9de. Stapler validation and Gatekeeper assessment passed.
+
+SHA-256 after stapling is 04cd2a697f3dcbc2938790a7399d8cc3b1b0243ef3cc9a9e88e1e1dd724356ea.
+
+See [test scope](../STATUS.md#verification). Clenvra Space is versioned separately. Its screenshots were refreshed without submitting a new App Store build.
+
+## Historical 1.0.0 release review
 
 Checked 20 December 2026 against main `fff827b` plus local fixes, on Apple silicon with macOS and Xcode 27.3. Clenvra Space build 2 targets macOS 26. The most recent fetched tag is `v1.0.0-rc.1`.
 

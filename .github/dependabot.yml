@@ -1,4 +1,4 @@
-# Watch for future GitHub Actions additions. Current CI uses only native commands.
+# Keep the pinned Pages actions current.
 version: 2
 updates:
   - package-ecosystem: github-actions

@@ -1,5 +1,7 @@
 # Product Requirements and Information Architecture
 
+> Historical planning record. See the [1.2 user guide](../guide.md) and [release notes](../releases/v1.2.md) for shipped behavior.
+
 This file merges `product-requirements.md` and `information-architecture.md`.
 
 **Revision 2 (2026-10-27).** The app targets **all of the owner's Macs** (work, home, others), not one machine. Scope is broadened to a professional, full-featured utility comparable to the products studied. The safety model is unchanged.

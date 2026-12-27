@@ -1,5 +1,7 @@
 # Architecture Review and Implementation Plan
 
+> Historical planning record. See the [1.2 user guide](../guide.md) and [release notes](../releases/v1.2.md) for shipped behavior.
+
 **Revision 2.** Scope is all of the owner's Apple Silicon Macs, professional breadth.
 
 ## Part A: Architecture review (Phase 5)

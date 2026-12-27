@@ -18,16 +18,16 @@ CAPTIONS = {
         ("جهازك في لمحة", "افحص كل شيء بنقرة واحدة، ولن يُحذف شيء قبل أن تراجعه."),
     ),
     "cleanup": (
-        ("Clean junk safely", "Caches, logs and leftovers go to the Trash first, so you can put them back."),
-        ("تخلّص من الملفات غير الضرورية بأمان", "تنتقل ذاكرة التخزين المؤقت والسجلات والبقايا إلى سلة المهملات أولًا، لتستعيدها متى شئت."),
+        ("Clean junk safely", "Review caches and logs before choosing what to remove."),
+        ("تخلّص من الملفات غير الضرورية بأمان", "راجع ذاكرة التخزين المؤقت والسجلات قبل تحديد ما تريد إزالته."),
     ),
     "storage": (
         ("See what fills your disk", "Explore every folder with honest sizes that count clones and hard links once."),
         ("اعرف ما يشغل مساحة قرصك", "تصفّح كل مجلد بحجمه الحقيقي، فلا تُحتسب النسخ المتكررة إلا مرة واحدة."),
     ),
     "applications": (
-        ("Uninstall apps completely", "Remove an app with all its files, or back it up first and restore it later."),
-        ("أزل التطبيقات إزالة كاملة", "احذف التطبيق مع جميع ملفاته، أو احتفظ بنسخة احتياطية منه لاستعادته لاحقًا."),
+        ("Review installed apps", "Check related files and back up supported apps before removal."),
+        ("راجع التطبيقات المثبتة", "راجع الملفات المرتبطة بالتطبيقات المدعومة وانسخها احتياطيًا قبل الإزالة."),
     ),
     "startup": (
         ("Take control of startup", "Disable, enable or remove what starts with your Mac, and see who signed it."),

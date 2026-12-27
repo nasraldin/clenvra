@@ -1,5 +1,7 @@
 # Feature gaps against competitors (2026-10-30)
 
+> Historical planning record. See the [1.2 user guide](../guide.md) and [release notes](../releases/v1.2.md) for shipped behavior.
+
 What other Mac cleaners offer that Clenvra does not, checked three ways, and what to do about each. Read with
 [`verified-feature-matrix.md`](verified-feature-matrix.md) (our plan) and
 [`../research/competitor-analysis.md`](../research/competitor-analysis.md) (first research, 2026-10-27).

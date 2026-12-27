@@ -6,15 +6,10 @@ This document takes priority over every other doc. If a feature conflicts with i
 
 1. **Scan → classify → review → confirm → act → log.** No step is skipped. There is no "auto clean".
 2. **Only scanned items can be deleted.** The executor accepts `DeletionPlan` entries that carry the scan-time `FileIdentity` and the rule that produced them. Arbitrary paths (drag-and-drop, typed paths) go through a scan first.
-3. **Trash first.** Every file deletion moves to the Trash, except for these three:
-   - emptying the Trash (CL-4);
-   - tool commands that manage their own storage (DEV-2/4/6);
-   - nothing else.
-
-   These are labelled *irreversible* and get a separate confirmation.
+3. **Honor the confirmed mode.** Where offered, Move to Trash keeps a recovery path. A failed Trash operation must never fall back to permanent deletion. Delete Permanently requires an explicit choice and bypasses recovery. Emptying Trash, clearing recent lists, deleting snapshots, removing stopped machines and tool-managed commands can also be irreversible. Show the scope and consequence before acting.
 4. **Fail closed.** "Unknown" (can't read, can't tell if running, can't resolve owner) means **skip**, with a reason shown.
 5. **A safe partial result beats an unsafe complete one.** One failure never aborts unrelated items. An identity anomaly *does* stop the batch.
-6. **No silent elevation.** Root-owned items are revealed in Finder unless the user has installed the optional helper (1.1). Even then, every elevated action is listed as "needs administrator" in the confirmation sheet, and the helper re-runs this whole gate with a narrower allowlist (`technical-architecture.md` §6a).
+6. **No silent elevation.** Root-owned items are revealed in Finder unless the user has installed the optional helper. Even then, every elevated action is listed as "needs administrator" in the confirmation sheet, and the helper re-runs this whole gate with a narrower allowlist (`technical-architecture.md` §6a).
 7. **Never fight the organisation.** Items belonging to MDM, configuration profiles or security/VPN agents are Protected ("Managed by your organisation") on every Mac.
 
 ## 2. Risk classes
@@ -77,7 +72,7 @@ input: PlanItem { path, identity(dev, ino, type, mtime, size), ruleRoot, rule, o
 1. the gate runs immediately before each move;
 2. the post-check (step 11) detects a swap. The swapped object is then in the Trash, so it is recoverable and nothing was destroyed.
 
-Irreversible removal uses only fds (step 10), so it has no such window.
+The irreversible file path uses descriptor-relative operations. It does not provide a recovery path. Tool-managed actions use their own commands and checks.
 
 ## 5. Ownership and shared files
 

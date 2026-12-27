@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Clenvra for Mac — Find what’s taking up space</title>
+<meta name="description" content="Explore disk usage, compare duplicates, check drive health and review cleanup on Apple silicon Macs. Free and open source.">
+<meta name="theme-color" content="#071117">
+<meta property="og:image" content="https://nasraldin.github.io/clenvra/overview.webp">
+<link rel="icon" href="icon.png">
+<link rel="stylesheet" href="style.css">
+<script defer src="tour.js"></script>
+</head>
+<body>
+<header><nav aria-label="Main">
+<a class="brand" href="#top"><img src="icon.png" alt="" width="42" height="42">Clenvra</a>
+<a href="#tour">Features</a><a href="#guide">How to use</a>
+<a href="https://github.com/nasraldin/clenvra">GitHub ↗</a>
+</nav></header>
+<main id="top">
+<section class="hero">
+<svg class="dial" viewBox="-600 -600 1200 1200" aria-hidden="true">
+<circle r="505" stroke-dasharray="2 9" stroke-width="52"/>
+<circle r="551" stroke-width="1"/>
+<circle r="461" stroke-width="3" stroke-dasharray="50 7 2 7"/>
+<circle r="580" stroke-width="9" stroke-dasharray="2 32"/>
+</svg>
+<h1>Where did all your<br> <em>disk space</em> go?</h1>
+<p>See what fills your Mac, compare copies and choose what to remove. Every cleanup starts with a review.</p>
+<a class="download" href="https://github.com/nasraldin/clenvra/releases/download/v1.2/Clenvra-1.2.dmg"><svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="2" aria-hidden="true"><path d="M12 2v14m-6-6 6 6 6-6M3 16v5h18v-5"/></svg>Download for Mac</a>
+<small>Free · Apple silicon · macOS 26+ · <a href="https://github.com/nasraldin/clenvra/releases/tag/v1.2">Version 1.2</a></small>
+<a class="window" href="overview.webp" aria-label="Open Overview screenshot at full size"><img src="overview.webp" width="1240" height="860" fetchpriority="high" alt="Clenvra Overview with storage, memory, battery, network, processor, graphics and power readings"></a>
+</section>
+<section id="tour">
+<h2>Explore your Mac.</h2>
+<p>Start with live readings in Overview. Pick a tool for a closer look.</p>
+<div class="explorer">
+<div class="tools">
+<details open data-image="browser.webp"><summary>Clean Up</summary><p>Review system caches, logs, installers and device backups. Expand each browser to choose data by profile. Clear Mac recent items or an app’s recent documents separately.</p></details>
+<details data-image="files.webp"><summary>Files</summary><p>Sort large and old files, Downloads and screenshots. Verify exact duplicates byte by byte or compare similar photos side by side before choosing which to keep.</p></details>
+<details data-image="storage.webp"><summary>Storage</summary><p>Explore Space Map as a treemap or sunburst. Inspect mounted disks and snapshots. Open a physical drive in Disk Health to see available SMART readings and save a report.</p></details>
+<details data-image="apps.webp"><summary>Applications</summary><p>Review installs, updates and related files. Back up or reset supported apps, uninstall them, find leftovers and inspect extensions and startup items.</p></details>
+<details data-image="system.webp"><summary>System</summary><p>Inspect processes and resource use, check Mac security settings and review permissions. Open the relevant settings to make changes.</p></details>
+<details data-image="developer.webp"><summary>Developer Tools</summary><p>Find Xcode build data, simulator caches and project folders. Inspect installed runtimes, package managers, Docker caches and virtual machines. Stop or delete eligible Tart and Lima machines.</p></details>
+</div>
+<a class="window preview" href="browser.webp"><img loading="lazy" src="browser.webp" alt="Browser Cleanup in Clenvra" width="1240" height="860"></a>
+</div>
+</section>
+<section id="guide">
+<h2>Your first cleanup.</h2>
+<ol>
+<li><h3>Install Clenvra</h3><p>Open the signed DMG, drag Clenvra to Applications and launch it there. If protected folders are skipped, review Full Disk Access in System Settings under Privacy &amp; Security, then reopen Clenvra.</p></li>
+<li><h3>Scan and inspect</h3><p>Choose Scan Everything in Overview for five checks, or open Clean Up → Browser Cleanup → Scan Browsers. Expand a row to see what each category contains. Quit the browser before cleaning it.</p></li>
+<li><h3>Choose what goes</h3><p>Check only the items you want to remove. Choose Move to Trash where available. Activity can put back items still in the Trash. Permanent deletion and tool commands can’t be undone through Activity.</p></li>
+</ol>
+<a href="https://github.com/nasraldin/clenvra/blob/main/docs/guide.md">Read the user guide →</a>
+</section>
+</main>
+<footer><span>Clenvra by <a href="https://nasraldin.com/">Nasr Aldin</a></span><a href="https://github.com/nasraldin/clenvra/blob/main/LICENSE">MIT license</a><a href="https://github.com/nasraldin/clenvra/issues">Support</a><a href="https://github.com/nasraldin/clenvra/releases">Releases</a></footer>
+</body></html>

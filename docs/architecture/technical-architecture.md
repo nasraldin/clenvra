@@ -4,16 +4,16 @@
 
 | Decision | Choice | Rationale |
 |---|---|---|
-| Language / UI | Swift 6 (language mode 6, strict concurrency), SwiftUI, AppKit only where needed (Quick Look, drag from Finder, `NSWorkspace`) | Native; installed toolchain is Swift 6.4 / Xcode 27.1 |
+| Language / UI | Swift 6 (language mode 6, strict concurrency), SwiftUI, AppKit only where needed (Quick Look, drag from Finder, `NSWorkspace`) | Native; installed toolchain is Swift 6.4.4 / Xcode 27.3 |
 | Deployment target | **macOS 26**, **arm64 only** (decided, D1) | The app runs on all the owner's Macs, all Apple Silicon. All the owner's Macs run 26+. This gives the newest SwiftUI and Liquid Glass with no availability branches. `SMAppService` daemons and XPC code-signing requirements (macOS 13+) are included. |
 | Architectures | `ARCHS = arm64` | No Intel Macs; one slice to build and test |
 | Distribution | **Direct, non-sandboxed, Hardened Runtime, Developer ID signed and notarised** | Needed to install on several Macs, including managed work Macs, without Gatekeeper prompts. A sandbox would limit access to user-chosen folders and block `/Library/Launch*`, receipts, other apps' containers and tool commands (evidence: CleanMyMac MAS entitlements, `installed-app-analysis.md` §3). |
-| Privileged helper | **Optional, from 1.1**: `SMAppService.daemon`, off by default, installed from Settings | Required for system-level work: system leftovers on uninstall, `/Library` caches/logs, system launch items, local snapshots. Without it, these items fall back to Reveal in Finder. Design in §6a. |
-| Updates of Clenvra itself | Manual DMG in 1.0; Sparkle (the only candidate dependency) considered for 1.2 | Several Macs need a simple update path; the decision is deferred (D9) |
+| Privileged helper | **Optional**: `SMAppService.daemon`, off by default, installed from Settings | Required for system-level work: system leftovers on uninstall, `/Library` caches/logs, system launch items, local snapshots. Without it, these items fall back to Reveal in Finder. Design in §6a. |
+| Updates of Clenvra itself | Manual signed DMG in 1.2 | Download from GitHub Releases |
 | Dependencies | **None** | Everything needed is in Foundation, Darwin, CryptoKit, ServiceManagement, UniformTypeIdentifiers, CoreServices (Spotlight), QuickLookUI. JSON-lines log instead of SQLite/GRDB. |
 | Persistence | `~/Library/Application Support/Clenvra/` : `settings.json`, `activity/YYYY-MM.jsonl`; scan cache optional (1.1) | Human-readable, auditable, no schema migrations |
 | Logging | `OSLog` `Logger(subsystem: "app.clenvra", category: …)`; paths logged with `privacy: .private` | Diagnostics without leaking paths to sysdiagnose |
-| Network | **No network entitlement use, no telemetry** | Offline-first |
+| Network | Local scans, no telemetry. Optional app update checks contact external services | Offline-first |
 
 ## 2. Project structure
 

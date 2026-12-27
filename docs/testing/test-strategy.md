@@ -1,5 +1,7 @@
 # Test Strategy
 
+This is the target test matrix. See the [1.2 verification record](../STATUS.md#verification) for suites actually run.
+
 ## 1. Rules
 
 - **Never against real user data.** All destructive tests run on fixtures under `FileManager.default.temporaryDirectory/ClenvraTests-<UUID>`, created and removed per test.

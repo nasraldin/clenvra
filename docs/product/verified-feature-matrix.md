@@ -1,5 +1,7 @@
 # Verified Feature Matrix (Consolidated Feature Inventory)
 
+> Historical planning record. See the [1.2 user guide](../guide.md) and [release notes](../releases/v1.2.md) for shipped behavior.
+
 **Revision 2.** Scope is for all of the owner's Apple Silicon Macs, at a professional level.
 
 This file is both `verified-feature-matrix.md` and `feature-inventory.md`. Overlapping features were merged into one definition each. IDs are referenced across the plan.
