@@ -1,15 +1,16 @@
 # Benchmarks
 
-Read-only timings on a real Mac. Nothing is deleted: the benchmarks only call the scanners. They are opt-in tests, so a normal `swift test` skips them.
+The rule and storage benchmarks read existing folders. The scanner smoke test creates and removes a temporary tree of 100,000 files. Run these opt-in tests on a disposable Mac with enough free space.
 
 ```sh
 cd Packages/ClenvraKit
 CLENVRA_BENCH_HOME=$HOME swift test --filter RuleBenchmarkTests          # every cleanup rule against a real home
 CLENVRA_BENCH_ROOT=$HOME/Sources swift test --filter StorageBenchmarkTests # one storage scan of a real folder
+CLENVRA_PERF=1 swift test --filter performanceSmoke                        # exact file and directory counts
 /usr/bin/time -p du -sk $HOME/Sources                                     # baseline
 ```
 
-`swift test` builds in debug, so these numbers are an upper bound; the Release app is faster.
+For Xcode tests, prefix each environment variable with `TEST_RUNNER_`. Compare timings only under similar conditions. Build configuration, concurrent tests and filesystem caching affect the measurements.
 
 ## 2026-10-27: MacBook Pro, Apple M1 Max, 64 GB, macOS 27.2
 

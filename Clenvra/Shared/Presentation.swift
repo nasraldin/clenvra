@@ -18,7 +18,7 @@ struct PathText: View {
     var body: some View {
         Text(verbatim: path)
             .font(.callout)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.supportingText)
             .lineLimit(1)
             .truncationMode(.middle)
             .environment(\.layoutDirection, .leftToRight)
@@ -223,7 +223,8 @@ extension FullDiskAccess {
 
     /// Probes off the main thread; the probe touches the filesystem.
     static func currentStatus(home: String) async -> Status {
-        await Task.detached { probe(paths: probePaths(home: home)) }.value
+        let id = Bundle.main.bundleIdentifier ?? ""
+        return await Task.detached { status(home: home, bundleID: id) }.value
     }
 }
 
@@ -312,6 +313,9 @@ extension View {
 }
 
 extension Color {
+    /// Supporting labels over the tinted panel and table backgrounds.
+    static let supportingText = Color.primary.opacity(0.82)
+
     static let instrument = Color(
         nsColor: NSColor(name: nil) { appearance in
             if appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {

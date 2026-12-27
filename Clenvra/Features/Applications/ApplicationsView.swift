@@ -38,7 +38,7 @@ struct ApplicationsView: View {
     /// Moving only the selected app to the Trash uses its review, with the files chosen there.
     private var canTrashSelected: Bool {
         guard let detail = session.detail, detail.app.id == selectedID else { return false }
-        return detail.availability == .available && detail.bundle != nil
+        return (detail.availability == .available || detail.availability == .running) && detail.bundle != nil
     }
 
     private var canTrash: Bool {
@@ -109,23 +109,46 @@ struct ApplicationsView: View {
                     }
                 }
             }
-            .sheet(isPresented: $isConfirmingTrashSelected) {
+            .workspaceSheet(isPresented: $isConfirmingTrashSelected) {
                 if let detail = session.detail {
-                    ConfirmUninstallSheet(
-                        app: detail.app,
-                        items: detail.items.filter { session.selection.contains($0.path) && session.isSelectable($0) },
-                        bytes: session.selectedBytes
-                    ) { mode in
-                        isConfirmingTrashSelected = false
-                        Task {
-                            let summary = await session.uninstall(mode: mode)
-                            if let id = selectedID, !session.apps.contains(where: { $0.id == id }) { selectedID = nil }
-                            if let summary { feedback.cleanup(summary) } else { feedback.appUnavailable() }
+                    if detail.availability == .running {
+                        VStack(alignment: .leading, spacing: 16) {
+                            HStack(spacing: 12) {
+                                AppIcon(path: detail.app.id, size: 44)
+                                Text("Quit \(detail.app.name) to uninstall it.").font(.headline)
+                            }
+                            HStack {
+                                Spacer()
+                                Button("Cancel", role: .cancel) { isConfirmingTrashSelected = false }.keyboardShortcut(
+                                    .cancelAction)
+                                QuitForReview(bundleID: detail.app.bundleIdentifier, path: detail.app.id) {
+                                    await session.refreshAvailability()
+                                }.buttonStyle(.borderedProminent)
+                            }.controlSize(.large)
+                        }.padding(22).frame(width: 460)
+                    } else if detail.availability == .available {
+                        ConfirmUninstallSheet(
+                            app: detail.app,
+                            items: detail.items.filter {
+                                session.selection.contains($0.path) && session.isSelectable($0)
+                            },
+                            bytes: session.selectedBytes
+                        ) { mode in
+                            isConfirmingTrashSelected = false
+                            Task {
+                                let summary = await session.uninstall(mode: mode)
+                                if let id = selectedID, !session.apps.contains(where: { $0.id == id }) {
+                                    selectedID = nil
+                                }
+                                if let summary { feedback.cleanup(summary) } else { feedback.appUnavailable() }
+                            }
                         }
+                    } else {
+                        NotUninstalledSheet()
                     }
                 }
             }
-            .sheet(item: $uninstallTargets) { shown in
+            .workspaceSheet(item: $uninstallTargets) { shown in
                 ConfirmCompleteUninstallSheet(session: session, apps: shown.apps, backupFolder: backupFolder) {
                     scope, plans, mode in
                     uninstallTargets = nil
@@ -137,7 +160,7 @@ struct ApplicationsView: View {
                     }
                 }
             }
-            .sheet(
+            .workspaceSheet(
                 item: $backupTargets,
                 onDismiss: {
                     if opensBackupsAfterResult {
@@ -151,7 +174,7 @@ struct ApplicationsView: View {
                     backupTargets = nil
                 }
             }
-            .sheet(isPresented: $isConfirmingBatch) {
+            .workspaceSheet(isPresented: $isConfirmingBatch) {
                 ConfirmCompleteUninstallSheet(
                     session: session, apps: session.checkedApps, backupFolder: backupFolder, defaultsOnly: true
                 ) { scope, plans, mode in
@@ -165,7 +188,7 @@ struct ApplicationsView: View {
                     }
                 }
             }
-            .sheet(isPresented: $showsBackups) {
+            .workspaceSheet(isPresented: $showsBackups) {
                 AppBackupsSheet(session: session, folder: backupFolder)
             }
             .task {
@@ -487,7 +510,7 @@ private struct AppNameCell: View {
                 // One text ("2.10 · Apple"), so it reads and is measured as one line rather than tiny fragments.
                 Text(subtitle)
                     .font(.callout)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.supportingText)
                     .lineLimit(1)
                 if let availableVersion {
                     UpdateBadge(version: availableVersion)
@@ -552,7 +575,6 @@ enum ApplicationsServices {
                 return environment.installedApps
             },
             ownerState: { app in RunningApps.state(of: app, ownership: ownership) },
-            requestQuit: { app in await RunningApps.requestQuit(app) },
             homebrew: environment.homebrew,
             // Read-only `pkgutil --file-info`, to tell an app an installer package placed.
             installSourceRunner: ProcessCommandRunner())
@@ -566,7 +588,7 @@ enum ApplicationsServices {
     }
 }
 
-/// Running-state checks and polite quit requests, via AppKit plus the process list.
+/// Running-state checks, via AppKit plus the process list.
 nonisolated enum RunningApps {
     static func state(of app: InstalledApp, ownership: OwnershipProvider) -> OwnerState {
         if let identifier = app.bundleIdentifier {
@@ -574,17 +596,5 @@ nonisolated enum RunningApps {
             return ownership.state(of: identifier)
         }
         return OwnerActivity(bundlePaths: [app.id: app.id]).state(of: app.id)
-    }
-
-    /// Sends the standard quit request, so the app can ask to save documents; never force-quits.
-    @MainActor static func requestQuit(_ app: InstalledApp) {
-        let prefix = app.id + "/"
-        for running in NSWorkspace.shared.runningApplications {
-            let path = running.bundleURL?.path(percentEncoded: false) ?? ""
-            let matches =
-                (app.bundleIdentifier != nil && running.bundleIdentifier == app.bundleIdentifier)
-                || path == app.id || path.hasPrefix(prefix)
-            if matches { running.terminate() }
-        }
     }
 }

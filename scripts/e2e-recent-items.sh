@@ -44,8 +44,7 @@ EOF
 
 # A throwaway copy of the UI-test VM (copy-on-write, instant), so the shared VM keeps its lists.
 BASE=${CLENVRA_UI_VM:-clenvra-ui}
-E2E_VM=clenvra-e2e-recents
-tart delete "$E2E_VM" >/dev/null 2>&1 || true
+E2E_VM=clenvra-e2e-recents-$(uuidgen)
 tart clone "$BASE" "$E2E_VM"
 trap 'tart stop "$E2E_VM" >/dev/null 2>&1 || true; tart delete "$E2E_VM" >/dev/null 2>&1 || true' EXIT
 

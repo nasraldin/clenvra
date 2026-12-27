@@ -72,7 +72,7 @@ struct DeveloperToolsView: View {
                     }
                 }
             }
-            .sheet(isPresented: $isConfirmingBatch) {
+            .workspaceSheet(isPresented: $isConfirmingBatch) {
                 // Every checked tool, including any the search hides: the sheet lists exactly what will run.
                 ConfirmToolBatchSheet(rows: session.checkedRows) {
                     isConfirmingBatch = false
@@ -159,7 +159,7 @@ private struct ToolStorageSection: View {
         .detailsPanel(isPresented: $showsInspector) {
             inspector(visible)
         }
-        .sheet(item: $confirming) { row in
+        .workspaceSheet(item: $confirming) { row in
             ConfirmToolCleanupSheet(row: row) {
                 confirming = nil
                 Task {
@@ -192,19 +192,23 @@ private struct ToolStorageSection: View {
             }.width(compact ? 72 : 88)
             TableColumnForEach(narrowTable ? [] : [0], id: \.self) { _ in
                 TableColumn(Text("Status")) { row in
-                    status(row).foregroundStyle(.secondary)
+                    status(row).foregroundStyle(Color.supportingText)
                 }.width(compact ? 94 : 174)
             }
             TableColumn(Text("Action")) { row in
                 if let store = row.store, store.cleanup != nil {
                     if session.phase == .running(rowID: store.id) {
-                        ProgressView().controlSize(.small)
+                        ProgressView().controlSize(.small).accessibilityLabel("Running")
                     } else {
                         TableRowAction(title: "Clean…") { confirming = store }
                             .accessibilityIdentifier("tools.clean." + store.id)
                             .accessibilityValue(Text(store.tool))
                             .disabled(session.phase != .ready || store.size == 0)
                     }
+                } else {
+                    Text(verbatim: "—")
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("None")
                 }
             }.width(compact ? 86 : 116)
         }
@@ -351,21 +355,10 @@ struct ToolRunResultSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if run.succeeded {
-                Label {
-                    Text("Finished")
-                } icon: {
-                    Image(systemName: "checkmark.circle").foregroundStyle(.green)
-                }
-                .font(.title3.bold())
-            } else {
-                Label {
-                    Text("The command did not finish successfully")
-                } icon: {
-                    Image(systemName: "xmark.octagon").foregroundStyle(.red)
-                }
-                .font(.title3.bold())
-            }
+            WorkspaceSheetHeading(
+                title: run.succeeded ? Text("Finished") : Text("The command did not finish successfully"),
+                symbol: run.succeeded ? "checkmark.circle" : "xmark.octagon",
+                tint: run.succeeded ? .green : .red)
             Text(verbatim: run.summary).font(.callout.monospaced()).foregroundStyle(.secondary)
             ScrollView {
                 Text(verbatim: outputText)
@@ -442,7 +435,7 @@ struct ToolBatchResultSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("Finished").font(.title3.bold())
+            WorkspaceSheetHeading(title: Text("Finished"), symbol: "terminal")
             List(runs, id: \.rowID) { run in
                 DisclosureGroup {
                     Text(verbatim: run.outputText)

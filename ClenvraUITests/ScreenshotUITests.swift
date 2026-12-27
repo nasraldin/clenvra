@@ -23,6 +23,7 @@ final class ScreenshotUITests: XCTestCase {
             for section in allSections {
                 open(section: section, in: app)
                 scanAndWait(in: app, timeout: 120)
+                waitForClearScreenshot(in: app)
                 // A window screenshot is a screen region: bring the app to the front so nothing covers it.
                 app.activate()
                 let attachment = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())

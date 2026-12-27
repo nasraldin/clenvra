@@ -203,6 +203,16 @@
         }
       }
     },
+    "1 app" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تطبيق واحد"
+          }
+        }
+      }
+    },
     "%lld apps" : {
       "localizations" : {
         "ar" : {
@@ -2853,6 +2863,16 @@
         }
       }
     },
+    "App still open" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يزال التطبيق مفتوحًا"
+          }
+        }
+      }
+    },
     "App Store" : {
       "localizations" : {
         "ar" : {
@@ -4037,6 +4057,16 @@
         }
       }
     },
+    "Choose a writable folder and try again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "اختر مجلدًا يمكنك الكتابة فيه وحاول مرة أخرى."
+          }
+        }
+      }
+    },
     "Choose an app in the list, or drag one from Finder onto this window." : {
       "localizations" : {
         "ar" : {
@@ -4247,6 +4277,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "تنظيف"
+          }
+        }
+      }
+    },
+    "Clean Up permanently deletes Trash contents and archived system logs and moves other items to Trash." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يحذف التنظيف محتويات سلة المهملات وسجلات النظام المؤرشفة نهائيًا وينقل بقية العناصر إلى سلة المهملات."
           }
         }
       }
@@ -6846,6 +6886,16 @@
         }
       }
     },
+    "Finish saving your work and quit the app, then check again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "احفظ عملك وأنهِ التطبيق ثم تحقق مرة أخرى."
+          }
+        }
+      }
+    },
     "Finished" : {
       "localizations" : {
         "ar" : {
@@ -7726,6 +7776,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "قيد الاستخدام"
+          }
+        }
+      }
+    },
+    "In Use…" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قيد الاستخدام…"
           }
         }
       }
@@ -10920,16 +10980,6 @@
         }
       }
     },
-    "Open: quit it to clear" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "مفتوح: أغلقه لمسح القائمة"
-          }
-        }
-      }
-    },
     "Operations" : {
       "localizations" : {
         "ar" : {
@@ -11662,16 +11712,6 @@
         }
       }
     },
-    "Quit %@" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "إنهاء %@"
-          }
-        }
-      }
-    },
     "Quit %@ first" : {
       "localizations" : {
         "ar" : {
@@ -11698,6 +11738,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "قم بإنهاء %@ لإلغاء تثبيته."
+          }
+        }
+      }
+    },
+    "Quit %@?" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هل تريد إنهاء %@؟"
           }
         }
       }
@@ -11758,6 +11808,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "تم إرسال طلب الإنهاء"
+          }
+        }
+      }
+    },
+    "Quit the app and review again" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إنهاء التطبيق وإعادة المراجعة"
           }
         }
       }
@@ -13426,6 +13486,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "احفظ عملك قبل إنهاء التطبيق."
+          }
+        }
+      }
+    },
+    "Save your work first. Clenvra will ask the app to quit, then refresh the review. Nothing will be deleted." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "احفظ عملك أولًا. سيطلب Clenvra من التطبيق الإنهاء ثم يحدّث المراجعة. لن يُحذف أي شيء."
           }
         }
       }
@@ -16643,16 +16713,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "سلة المهملات"
-          }
-        }
-      }
-    },
-    "Trash contents and archived system logs are deleted permanently. Other items move to Trash." : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تُحذف محتويات سلة المهملات وسجلات النظام المؤرشفة نهائيًا. تُنقل بقية العناصر إلى سلة المهملات."
           }
         }
       }

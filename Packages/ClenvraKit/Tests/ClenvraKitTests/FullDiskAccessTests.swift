@@ -65,12 +65,30 @@ struct FullDiskAccessTests {
             FullDiskAccess.probe(paths: [path("missing.plist"), path("Containers/com.apple.stocks")]) == .granted)
     }
 
+    @Test("a readable database is not itself a Full Disk Access grant")
+    func explicitGrant() throws {
+        let home = scratch.url.path(percentEncoded: false)
+        try fixture.directory("Library/Application Support/com.apple.TCC")
+        let db = path("Library/Application Support/com.apple.TCC/TCC.db")
+        let service = "kTCCServiceSystemPolicyAllFiles"
+        try TCCFixture.write(
+            [
+                .init(service: service, client: "granted", clientType: 0, authValue: 2),
+                .init(service: service, client: "off", clientType: 0, authValue: 0),
+                .init(service: service, client: "byPath", clientType: 1, authValue: 2),
+            ], to: db)
+        #expect(FullDiskAccess.status(home: home, bundleID: "granted", database: db) == .granted)
+        for client in ["missing", "off", "byPath"] {
+            #expect(FullDiskAccess.status(home: home, bundleID: client, database: db) == .notGranted)
+        }
+    }
+
     @Test("the default probe paths live in the user's Library")
     func defaultPaths() {
         let paths = FullDiskAccess.probePaths(home: "/Users/someone")
         #expect(
             paths == [
-                "/Users/someone/Library/Safari/Bookmarks.plist", "/Users/someone/Library/Containers/com.apple.stocks",
+                "/Users/someone/Library/Application Support/com.apple.TCC/TCC.db"
             ])
     }
 }

@@ -4,6 +4,7 @@ import SwiftUI
 /// One capacity bar per mounted volume, plus the scan-target picker (Space Map).
 struct VolumeBarsView: View {
     @Environment(OperationFeedback.self) private var feedback
+    @Environment(\.colorScheme) private var colorScheme
     let session: StorageSession
 
     var body: some View {
@@ -21,6 +22,7 @@ struct VolumeBarsView: View {
                 } label: {
                     Text("Scan")
                 }
+                .id(colorScheme)
                 .fixedSize()
                 .disabled(isScanning)
                 .accessibilityIdentifier("storage.target")

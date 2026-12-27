@@ -68,7 +68,7 @@ EOF
 read -r -d '' VERIFY <<'EOF' || true
 fail=0
 check() { if eval "$2"; then echo "✔ $1"; else echo "✘ $1"; fail=1; fi; }
-check "helper installed and approved" 'sudo launchctl print system/com.nasraldin.clenvra.helper >/dev/null 2>&1 || sudo launchctl print-disabled system | grep -q clenvra'
+check "helper installed and approved" 'sudo launchctl print system/com.nasraldin.clenvra.helper >/dev/null 2>&1'
 check "daemon disabled" 'sudo launchctl print-disabled system | grep -E "\"com.example.e2e.daemon\" => (disabled|true)" >/dev/null'
 check "daemon stopped" '! sudo launchctl print system/com.example.e2e.daemon >/dev/null 2>&1'
 check "daemon's plist kept (Disable is undoable)" '[ -f /Library/LaunchDaemons/com.example.e2e.daemon.plist ]'
@@ -80,8 +80,7 @@ exit $fail
 EOF
 
 BASE=${CLENVRA_UI_VM:-clenvra-ui}
-E2E_VM=clenvra-helper-e2e
-tart delete "$E2E_VM" >/dev/null 2>&1 || true
+E2E_VM=clenvra-helper-e2e-$(uuidgen)
 tart clone "$BASE" "$E2E_VM"
 trap 'tart stop "$E2E_VM" >/dev/null 2>&1 || true; tart delete "$E2E_VM" >/dev/null 2>&1 || true' EXIT
 

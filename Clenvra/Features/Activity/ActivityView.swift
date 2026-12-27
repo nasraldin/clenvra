@@ -35,7 +35,7 @@ struct ActivityView: View {
 
     @ViewBuilder private var content: some View {
         list
-            .accessibilityIdentifier("review.results")
+            .accessibilityLabel(Text("Activity")).accessibilityIdentifier("review.results")
             .pageState(isShown: session.visibleOperations.isEmpty) {
                 if !didLoad {
                     Color.clear

@@ -14,7 +14,7 @@ struct RecentItemsView: View {
     @State private var highlighted: Set<RecentRow.ID> = []
     @State private var searchText = ""
     private var query: String { AppSearch.normalized(searchText) }
-    @State private var isConfirming = false
+    @State private var reviewed: Set<String> = []
     /// Bundle identifiers of the apps open now; their lists cannot be cleared.
     @State private var openApps: Set<String> = []
     // The page draws only its own state, copied from the session when a read or a clear finishes. Both tabs share
@@ -41,7 +41,7 @@ struct RecentItemsView: View {
                 SummaryStrip {
                     SummaryMetric("Lists", "list.bullet", allGroups.count)
                     SummaryMetric("Items", "doc.on.doc", allGroups.reduce(0) { $0 + $1.count })
-                    SummaryMetric("Selected", "checkmark.circle", checked.count)
+                    SummaryMetric("Selected", "checkmark.circle", clearable.count)
                 }
             }
             table(visibleGroups)
@@ -57,16 +57,17 @@ struct RecentItemsView: View {
                     page: section.rawValue, selected: clearable,
                     eligible: shown.subtracting(page == .apps ? openApps : []), bytes: nil,
                     busy: isWorking, actionTitle: "Clear…", symbol: "clock.badge.xmark", showsSize: false,
-                    update: { checked = $0 }, review: { isConfirming = true })
+                    update: { checked = $0 }, review: { reviewed = clearable })
             }
         }
         .pageSearch(text: $searchText, prompt: "Search Recent Items", section: section)
         .workspaceToolbar { toolbar }
-        .sheet(isPresented: $isConfirming) {
-            let groups = allGroups.filter { clearable.contains($0.list?.rawValue ?? $0.app ?? "") }
+        .workspaceSheet(isPresented: Binding(get: { !reviewed.isEmpty }, set: { if !$0 { reviewed = [] } })) {
+            let groups = allGroups.filter { reviewed.contains($0.list?.rawValue ?? $0.app ?? "") }
             DeleteReviewSheet(
                 title: confirmationTitle, count: groups.count, allowsTrash: page == .apps,
-                permanentTitle: page == .apps ? "Delete Permanently" : "Clear"
+                permanentTitle: page == .apps ? "Delete Permanently" : "Clear",
+                ownerIDs: page == .apps ? reviewed : []
             ) {
                 ForEach(groups) { group in
                     if group.id != groups.first?.id { Divider() }
@@ -82,8 +83,9 @@ struct RecentItemsView: View {
                 Text(confirmationMessage).font(.callout).foregroundStyle(.secondary).fixedSize(
                     horizontal: false, vertical: true)
             } confirm: { mode in
-                isConfirming = false
-                clear(mode: mode)
+                let chosen = reviewed
+                reviewed = []
+                clear(chosen, mode: mode)
             }
         }
         // Reading the lists is instant and changes nothing.
@@ -145,12 +147,7 @@ struct RecentItemsView: View {
                         Text("\(row.count) items")
                             .foregroundStyle(.secondary)
                         if let app = row.app, openApps.contains(app) {
-                            Label {
-                                Text("Open: quit it to clear")
-                            } icon: {
-                                Image(systemName: "app.badge")
-                            }
-                            .foregroundStyle(.secondary)
+                            QuitForReview(bundleID: app) { await reload() }
                         }
                     }
                 } else if let path = row.path {
@@ -189,16 +186,7 @@ struct RecentItemsView: View {
         if !paths.isEmpty {
             FileActionsMenu(paths: paths) {}
         }
-        let open = Set(rows.compactMap(\.app)).intersection(openApps)
-        ForEach(open.sorted(), id: \.self) { app in
-            Button {
-                for running in NSRunningApplication.runningApplications(withBundleIdentifier: app) {
-                    running.terminate()
-                }
-            } label: {
-                Text("Quit \(RecentRow.appName(app))")
-            }
-        }
+
     }
 
     // MARK: - Toolbar
@@ -226,7 +214,7 @@ struct RecentItemsView: View {
                 help: "Review and clear the selected lists (⌘⌫)",
                 isDisabled: isWorking || clearable.isEmpty
             ) {
-                isConfirming = true
+                reviewed = clearable
             }
         }
     }
@@ -241,15 +229,15 @@ struct RecentItemsView: View {
 
     private var confirmationTitle: Text {
         page == .mac
-            ? Text("Clear \(clearable.count) lists?")
-            : Text("Clear the recent documents of \(clearable.count) apps?")
+            ? Text("Clear \(reviewed.count) lists?")
+            : Text("Clear the recent documents of \(reviewed.count) apps?")
     }
 
     private var confirmationMessage: LocalizedStringResource {
         if page == .apps {
             return "Only recent lists are removed. Your documents stay in place."
         }
-        if clearable.contains(RecentList.finderFolders.rawValue) {
+        if reviewed.contains(RecentList.finderFolders.rawValue) {
             if LiveRecentListStore.openFinderWindows() > 0 {
                 return
                     "The documents and folders stay where they are; only the lists are emptied. To clear Recent Folders, Finder quits and opens again. It reopens its windows, and their folders are listed again: close Finder’s windows first to clear them too."
@@ -260,8 +248,12 @@ struct RecentItemsView: View {
         return "The documents and apps stay where they are; only the lists are emptied, as with Clear Menu."
     }
 
-    private func clear(mode: DeletionMode) {
-        let chosen = clearable
+    private func clear(_ chosen: Set<String>, mode: DeletionMode) {
+        refreshOpenApps()
+        guard !isWorking, !chosen.isEmpty, chosen == clearable else {
+            feedback.show(.failure, "Cleanup failed", String(localized: "The selection changed. Review it again."))
+            return
+        }
         highlighted = []
         isWorking = true
         Task {

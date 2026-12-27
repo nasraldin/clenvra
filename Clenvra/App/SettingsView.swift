@@ -102,24 +102,22 @@ struct SettingsView: View {
             DispatchQueue.main.async { NSApp.keyWindow?.makeFirstResponder(nil) }
         }
         .task { await refreshFullDiskAccess() }
-        .sheet(isPresented: $isShowingGuide) { PermissionsGuideView(home: environment.home) }
+        .workspaceSheet(isPresented: $isShowingGuide) { PermissionsGuideView(home: environment.home) }
         // The user may grant access in System Settings and come back.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await refreshFullDiskAccess() }
         }
-        .alert(
-            Text("Settings"), isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })
-        ) {
-            Button {
-                message = nil
-            } label: {
-                Text("OK")
-            }
-        } message: {
-            switch message {
-            case .text(let text): Text(text)
-            case .importedSkipping(let count): Text("Settings imported. \(count) invalid entries were skipped.")
-            case nil: EmptyView()
+        .workspaceSheet(isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) {
+            if let message {
+                let detail: Text =
+                    switch message {
+                    case .text(let text): Text(text)
+                    case .importedSkipping(let count): Text("Settings imported. \(count) invalid entries were skipped.")
+                    }
+                WorkspaceDecision(
+                    title: Text("Settings"), message: detail, symbol: "gearshape", informational: true,
+                    actionTitle: Text("OK")
+                ) {}
             }
         }
     }

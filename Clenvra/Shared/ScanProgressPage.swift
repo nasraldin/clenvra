@@ -44,6 +44,7 @@ struct ScanProgressPage<Detail: View>: View {
                 .scrollBounceBehavior(.basedOnSize)
         }
         .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("review.scanning")
     }
 }
 

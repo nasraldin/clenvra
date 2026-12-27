@@ -53,13 +53,13 @@ struct RuleReviewView<MoreActions: View>: View {
             .detailsPanel(isPresented: $showsInspector) {
                 ReviewInspector(candidates: highlightedCandidates, session: session)
             }
-            .sheet(isPresented: $isConfirming) {
+            .workspaceSheet(isPresented: $isConfirming) {
                 RuleDeleteReview(session: session) { mode in
                     isConfirming = false
                     Task { feedback.cleanup(await session.clean(mode: mode)) }
                 }
             }
-            .sheet(item: $shownSummary) { shown in
+            .workspaceSheet(item: $shownSummary) { shown in
                 CleanupResultSheet(summary: shown.summary, isPreview: shown.isPreview)
             }
     }
@@ -88,7 +88,7 @@ struct RuleReviewView<MoreActions: View>: View {
                 title: Text("Scanning \(Text(section.title))…"),
                 fraction: total > 0 ? Double(completed) / Double(total) : nil, symbol: section.symbol
             ) {
-                Text("\(completed) of \(total) locations").foregroundStyle(.secondary)
+                Text("\(completed) of \(total) locations").foregroundStyle(Color.supportingText)
             }
             .accessibilityIdentifier("review.scanning")
         } else if query.isEmpty {
@@ -99,7 +99,7 @@ struct RuleReviewView<MoreActions: View>: View {
                     PageSuccessMark()
                 }
             } description: {
-                Text("No items were found in this section on this Mac.")
+                Text("No items were found in this section on this Mac.").foregroundStyle(Color.supportingText)
             }
             .accessibilityIdentifier("review.results")
         } else {
@@ -137,12 +137,19 @@ struct RuleReviewView<MoreActions: View>: View {
 
             TableColumn(Text("Status")) { row in
                 if let candidate = row.candidate {
-                    StatusBadge(
-                        candidate: candidate,
-                        needsHelper: session.requiresHelper(candidate) && !session.helperAvailable)
+                    if candidate.status == .inUse, let id = candidate.ownerBundleID {
+                        QuitForReview(bundleID: id, compact: true) {
+                            guard !isBusy else { return }
+                            await feedback.scanRules(session, section: section)
+                        }.disabled(isBusy)
+                    } else {
+                        StatusBadge(
+                            candidate: candidate,
+                            needsHelper: session.requiresHelper(candidate) && !session.helperAvailable)
+                    }
                 } else {
                     Text("\(row.itemCount) items")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.supportingText)
                 }
             }
             .width(compact ? 94 : 174)
@@ -151,10 +158,10 @@ struct RuleReviewView<MoreActions: View>: View {
                 TableColumn(Text("Modified"), value: \.modifiedSort) { row in
                     if row.modifiedSort > .distantPast {
                         Text(row.modifiedSort, format: .dateTime.year().month(.abbreviated).day())
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.supportingText)
                     } else {
                         Text(verbatim: "—")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.supportingText)
                             .accessibilityLabel(Text("Unknown"))
                     }
                 }
@@ -411,8 +418,9 @@ private struct RuleDeleteReview: View {
         let canDelete = session.canDeletePermanently
         DeleteReviewSheet(
             title: Text("Delete selected items?"), count: selected.count, bytes: session.selectedBytes,
-            allowsTrash: !forced || !canDelete, allowsPermanent: canDelete,
-            trashTitle: forced ? "Clean Up" : "Move to Trash"
+            allowsTrash: session.selectionIncludesTrashableItems, allowsPermanent: canDelete,
+            trashTitle: forced ? "Clean Up" : "Move to Trash",
+            ownerIDs: Set(groups.flatMap { $0.files.compactMap(\.ownerBundleID) })
         ) {
             ForEach(groups, id: \.category) { group in
                 if group.category != groups.first?.category { Divider() }
@@ -435,9 +443,11 @@ private struct RuleDeleteReview: View {
                 }
             }
         } options: {
-            if forced && !canDelete {
-                Text("Trash contents and archived system logs are deleted permanently. Other items move to Trash.")
-                    .font(.callout)
+            if forced && session.selectionIncludesTrashableItems {
+                Text(
+                    "Clean Up permanently deletes Trash contents and archived system logs and moves other items to Trash."
+                )
+                .font(.callout)
             } else if forced {
                 Text("This selection includes items that can only be deleted permanently.").font(.callout)
             }

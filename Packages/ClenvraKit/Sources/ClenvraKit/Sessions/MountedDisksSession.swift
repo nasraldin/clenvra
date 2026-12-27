@@ -34,8 +34,13 @@ public final class MountedDisksSession {
         self.eject = eject
     }
 
+    @ObservationIgnored private var loadGeneration = 0
+
     public func load() async {
+        loadGeneration += 1
+        let generation = loadGeneration
         let read = await Self.read(volumes: volumes, imagePaths: imagePaths)
+        guard generation == loadGeneration else { return }
         images = read.filter { $0.volume.kind == .diskImage }
         drives = read.filter { $0.volume.kind == .internal || $0.volume.kind == .external || $0.volume.kind == .other }
         network = read.filter { $0.volume.kind == .network }

@@ -56,6 +56,12 @@ struct DisksView: View {
             DiskInspector(disk: allDisks.first { $0.id == selected }) { eject($0) }
         }
         .task { await session.load() }
+        .onChange(of: allDisks.map(\.id)) { _, ids in
+            if let selected, !ids.contains(selected) {
+                self.selected = nil
+                showsInspector = false
+            }
+        }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didMountNotification)) { _ in
             Task { await session.load() }
         }
@@ -186,7 +192,7 @@ struct DisksView: View {
     private func eject(_ disk: MountedDisksSession.Disk) {
         Task {
             report(await session.eject(disk) ? [] : [disk.volume.name])
-            if selected == disk.id { selected = nil }
+
         }
     }
 }

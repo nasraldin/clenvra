@@ -15,6 +15,8 @@ public struct CleanupSummary: Sendable, Equatable {
     public var wouldRemoveCount = 0
     /// Estimated bytes freed by items actually moved or removed (what the user reviewed, clone- and hard-link-aware).
     public var freedBytes: Int64 = 0
+    public private(set) var trashedBytes: Int64 = 0
+    public var permanentlyRemovedBytes: Int64 { freedBytes - trashedBytes }
     /// Items skipped, failed or not attempted, each with its reason.
     public var problems: [Problem] = []
 
@@ -36,6 +38,7 @@ public struct CleanupSummary: Sendable, Equatable {
             switch result.outcome {
             case .movedToTrash:
                 movedToTrashCount += 1
+                trashedBytes += result.item.freedBytes
                 freedBytes += result.item.freedBytes
             case .wouldDelete:
                 wouldRemoveCount += 1
@@ -86,8 +89,6 @@ public final class CleanupSession {
     private var rules: [CleanupRule]
     /// Rules that depend on the moment (the Trash of each mounted drive), read again at every scan.
     private let extraRules: @Sendable () -> [CleanupRule]
-    /// The extra rules of the last scan, so their items keep their action until the next scan.
-    private var currentExtraRules: [CleanupRule] = []
     private var actionsByRule: [String: CleanupAction] = [:]
     private var elevatedRules: Set<String> = []
     private let privileged: (any PrivilegedOperations)?
@@ -119,17 +120,14 @@ public final class CleanupSession {
         self.ownerState = ownerState
         self.deleter = deleter
         self.executor = executor
-        indexRules()
     }
 
     /// Replaces the rules (for example after the user edits custom rules in Settings); the next scan uses them.
     public func setRules(_ newRules: [CleanupRule]) {
         rules = newRules
-        indexRules()
     }
 
-    private func indexRules() {
-        let all = rules + currentExtraRules
+    private func indexRules(_ all: [CleanupRule]) {
         actionsByRule = Dictionary(all.map { ($0.id, $0.action) }, uniquingKeysWith: { first, _ in first })
         elevatedRules = Set(all.filter { $0.elevation == .helper }.map(\.id))
     }
@@ -137,10 +135,16 @@ public final class CleanupSession {
     // MARK: - Scanning
 
     public func scan() async {
-        phase = .scanning(completed: 0, total: rules.count)
-        currentExtraRules = await Self.evaluate(extraRules)
-        indexRules()
-        let scanned = rules + currentExtraRules
+        guard phase == .idle || phase == .ready else { return }
+        await refresh()
+    }
+
+    private func refresh() async {
+        let previous = selection
+        let base = rules
+        phase = .scanning(completed: 0, total: base.count)
+        let scanned = base + (await Self.evaluate(extraRules))
+        indexRules(scanned)
         let total = scanned.count
         phase = .scanning(completed: 0, total: total)
         var results: [RuleScanResult] = []
@@ -154,11 +158,12 @@ public final class CleanupSession {
             for await result in group {
                 results.append(result)
                 // Show each rule's results as soon as it finishes; slow rules (large project folders) don't block.
-                apply(results)
+                apply(results, previous: previous)
                 phase = .scanning(completed: results.count, total: total)
             }
         }
-        apply(results)
+        apply(results, previous: previous)
+        seenPaths.formUnion(candidatesByPath.keys)
         lastScanned = Date()
         phase = .ready
     }
@@ -169,7 +174,7 @@ public final class CleanupSession {
         extraRules()
     }
 
-    private func apply(_ results: [RuleScanResult]) {
+    private func apply(_ results: [RuleScanResult], previous: Set<String>) {
         let byCategory = Dictionary(grouping: results.filter(\.rootExists), by: \.rule.category)
         groups = CleanupCategory.allCases.compactMap { category in
             guard let results = byCategory[category] else { return nil }
@@ -182,11 +187,10 @@ public final class CleanupSession {
         var updated = Set<String>()
         for candidate in candidatesByPath.values where canSelect(candidate) {
             let isNew = !seenPaths.contains(candidate.path)
-            if isNew ? candidate.isSelectedByDefault : selection.contains(candidate.path) {
+            if isNew ? candidate.isSelectedByDefault : previous.contains(candidate.path) {
                 updated.insert(candidate.path)
             }
         }
-        seenPaths.formUnion(candidatesByPath.keys)
         selection = updated
     }
 
@@ -211,6 +215,7 @@ public final class CleanupSession {
 
     /// Selects or deselects one item; items that are protected, in use or managed by macOS cannot be selected.
     public func toggle(_ path: String) {
+        guard phase == .ready else { return }
         if selection.contains(path) {
             selection.remove(path)
         } else if let candidate = candidatesByPath[path], canSelect(candidate) {
@@ -219,6 +224,7 @@ public final class CleanupSession {
     }
 
     public func setSelected(_ selected: Bool, category: CleanupCategory) {
+        guard phase == .ready else { return }
         let paths =
             groups.first { $0.category == category }?.candidates.filter { canSelect($0) }
             .map(\.path) ?? []
@@ -233,6 +239,10 @@ public final class CleanupSession {
         selection.contains { action(for: $0) == .removePermanently }
     }
 
+    public var selectionIncludesTrashableItems: Bool {
+        selection.contains { action(for: $0) == .moveToTrash }
+    }
+
     public var canDeletePermanently: Bool {
         !selection.contains { isElevated($0) && action(for: $0) == .moveToTrash }
     }
@@ -245,6 +255,7 @@ public final class CleanupSession {
     /// rescans. Reveal-only items are never acted on.
     @discardableResult
     public func clean(mode: DeletionMode = .moveToTrash, dryRun: Bool = false) async -> CleanupSummary {
+        guard phase == .ready else { return CleanupSummary() }
         let paths = selection.sorted()
         func items(_ action: CleanupAction, elevated: Bool) -> [DeletionItem] {
             paths.filter { self.action(for: $0) == action && isElevated($0) == elevated }
@@ -272,7 +283,7 @@ public final class CleanupSession {
         if dryRun {
             phase = .ready
         } else {
-            await scan()
+            await refresh()
         }
         return summary
     }

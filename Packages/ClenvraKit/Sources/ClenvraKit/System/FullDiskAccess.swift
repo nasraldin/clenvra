@@ -1,4 +1,5 @@
 import Darwin
+import SQLite3
 
 /// Guesses whether Clenvra has Full Disk Access, so the Overview can explain why some areas may be skipped.
 ///
@@ -11,9 +12,39 @@ public enum FullDiskAccess {
         case unknown
     }
 
-    /// Items macOS protects behind Full Disk Access that exist on most Macs.
+    /// Opening the per-user privacy database tests access without reading any records.
+    /// App containers can be readable independently of Full Disk Access.
     public static func probePaths(home: String) -> [String] {
-        [home + "/Library/Safari/Bookmarks.plist", home + "/Library/Containers/com.apple.stocks"]
+        [home + "/Library/Application Support/com.apple.TCC/TCC.db"]
+    }
+
+    /// Readability alone is insufficient on guests with relaxed filesystem protections.
+    /// Check only our own bundle's system grant, without loading any other privacy records.
+    public static func status(
+        home: String, bundleID: String, database: String = "/Library/Application Support/com.apple.TCC/TCC.db"
+    ) -> Status {
+        let access = probe(paths: probePaths(home: home))
+        guard access == .granted else { return access }
+        guard !bundleID.isEmpty else { return .unknown }
+        var db: OpaquePointer?
+        defer { sqlite3_close(db) }
+        guard sqlite3_open_v2(database, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let db else {
+            return check(database) == .notGranted ? .notGranted : .unknown
+        }
+        var statement: OpaquePointer?
+        defer { sqlite3_finalize(statement) }
+        let sql =
+            "SELECT auth_value FROM access WHERE service='kTCCServiceSystemPolicyAllFiles' AND client_type=0 AND client=?"
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK, let statement else { return .unknown }
+        return bundleID.withCString { client in
+            guard sqlite3_bind_text(statement, 1, client, -1, nil) == SQLITE_OK else { return .unknown }
+            defer { sqlite3_clear_bindings(statement) }
+            switch sqlite3_step(statement) {
+            case SQLITE_DONE: return .notGranted
+            case SQLITE_ROW: return sqlite3_column_int(statement, 0) == 2 ? .granted : .notGranted
+            default: return .unknown
+            }
+        }
     }
 
     /// Opens each path read-only (listing folders): any success means granted; a permission error means not granted.

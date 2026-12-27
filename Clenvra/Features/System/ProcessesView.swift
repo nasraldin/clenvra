@@ -27,7 +27,8 @@ struct SystemProcessesView: View {
 
     /// The app (or program) the Quit confirmation is about.
     struct QuitTarget: Identifiable {
-        let id: pid_t
+        let app: NSRunningApplication
+        var id: pid_t { app.processIdentifier }
         let name: String
     }
 
@@ -46,9 +47,15 @@ struct SystemProcessesView: View {
     }
 
     private func requestQuit(pid: pid_t, name: String, appBundlePath: String?) {
-        guard ProcessInfoItem.isQuittableApp(bundlePath: appBundlePath) else { return }
+        guard ProcessInfoItem.isQuittableApp(bundlePath: appBundlePath), let path = appBundlePath,
+            let app = NSRunningApplication(processIdentifier: pid), !app.isTerminated,
+            app.bundleURL?.standardizedFileURL.path == URL(filePath: path).standardizedFileURL.path
+        else {
+            reportQuit(false, name: name)
+            return
+        }
         isForceQuit = session.failedPoliteQuits.contains(pid)
-        targetProcessForQuit = QuitTarget(id: pid, name: name)
+        targetProcessForQuit = QuitTarget(app: app, name: name)
     }
 
     private func requestQuit(_ proc: ProcessInfoItem) {
@@ -123,35 +130,26 @@ struct SystemProcessesView: View {
                 InspectorToggle(isPresented: $showsInspector)
             }
         }
-        .confirmationDialog(
-            isForceQuit ? "Force Quit Application" : "Quit Application",
-            isPresented: Binding(
-                get: { targetProcessForQuit != nil },
-                set: { if !$0 { targetProcessForQuit = nil } }
-            ),
-            presenting: targetProcessForQuit
-        ) { proc in
-            if isForceQuit {
-                Button("Force Quit", role: .destructive) {
-                    Task { reportQuit(await session.forceQuit(processID: proc.id), name: proc.name) }
+        .workspaceSheet(item: $targetProcessForQuit) { proc in
+            WorkspaceDecision(
+                title: isForceQuit ? Text("Force Quit Application") : Text("Quit Application"),
+                message: isForceQuit
+                    ? Text("Force quitting immediately terminates \(proc.name). Any unsaved data will be lost.")
+                    : Text("Are you sure you want to quit \(proc.name)? Unsaved changes may be lost."),
+                symbol: "power", icon: proc.app.icon,
+                destructive: isForceQuit, identifier: "process.quit",
+                actionTitle: isForceQuit ? Text("Force Quit") : Text("Quit")
+            ) {
+                let force = isForceQuit
+                Task {
+                    guard !proc.app.isTerminated, NSRunningApplication(processIdentifier: proc.id) == proc.app else {
+                        reportQuit(false, name: proc.name)
+                        return
+                    }
+                    let sent =
+                        force ? await session.forceQuit(processID: proc.id) : await session.quit(processID: proc.id)
+                    reportQuit(sent, name: proc.name)
                 }
-            } else {
-                Button("Quit", role: .destructive) {
-                    Task { reportQuit(await session.quit(processID: proc.id), name: proc.name) }
-                }
-            }
-            Button("Cancel", role: .cancel) {
-                targetProcessForQuit = nil
-            }
-        } message: { proc in
-            if isForceQuit {
-                Text(
-                    "Force quitting immediately terminates \(proc.name). Any unsaved data will be lost."
-                )
-            } else {
-                Text(
-                    "Are you sure you want to quit \(proc.name)? Unsaved changes may be lost."
-                )
             }
         }
     }

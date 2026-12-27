@@ -5,7 +5,8 @@ import XCTest
 /// afterwards.
 final class RecentItemsE2EUITests: XCTestCase {
     override func setUpWithError() throws {
-        try XCTSkipIf(ProcessInfo.processInfo.environment["CLENVRA_E2E"] == nil, "End-to-end tests are opt-in")
+        let env = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(env["CLENVRA_VM"] == "1" && env["CLENVRA_E2E"] == "1", "Disposable guest only")
         continueAfterFailure = false
     }
 
@@ -18,10 +19,11 @@ final class RecentItemsE2EUITests: XCTestCase {
         XCTAssertTrue(clear.waitForExistence(timeout: 10), "No confirmation")
         clear.click()
         let predicates = results.map { NSPredicate(format: "value BEGINSWITH %@", $0) }
-        let done = app.staticTexts.containing(NSCompoundPredicate(orPredicateWithSubpredicates: predicates)).firstMatch
+        let done = app.staticTexts.matching(NSCompoundPredicate(orPredicateWithSubpredicates: predicates)).firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 60), "No result “\(results)”")
         app.buttons["operation.dismiss"].firstMatch.click()
-        XCTAssertTrue(done.waitForNonExistence(timeout: 10), "The result stayed open")
+        XCTAssertTrue(
+            app.buttons["operation.dismiss"].firstMatch.waitForNonExistence(timeout: 10), "The result stayed open")
     }
 
     @MainActor

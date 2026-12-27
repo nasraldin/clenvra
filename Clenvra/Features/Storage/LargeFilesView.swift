@@ -55,11 +55,11 @@ struct LargeFilesView: View {
                 TableColumn(Text("Frees ≈"), value: \.reclaimable) { row in
                     if row.item == nil {
                         Text("\(row.itemCount) items")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.supportingText)
                             .frame(maxWidth: .infinity, alignment: .trailing)
                     } else {
                         SizeText(bytes: row.reclaimable)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.supportingText)
                             .frame(maxWidth: .infinity, alignment: .trailing)
                     }
                 }

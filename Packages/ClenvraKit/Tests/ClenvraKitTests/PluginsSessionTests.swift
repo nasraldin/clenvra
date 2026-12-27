@@ -223,6 +223,8 @@ struct PluginsSessionTests {
         await session.scan()
         #expect(!session.needsForceQuit("/Applications/Notes Pro.app"))
 
+        #expect(!session.quitApp("/Applications/Notes Pro.app", force: true))
+        #expect(apps.quits.isEmpty)
         #expect(!session.quitApp("/Applications/Notes Pro.app", force: false))
         #expect(session.needsForceQuit("/Applications/Notes Pro.app"))
 

@@ -355,6 +355,21 @@ public final class AppsSession {
         return checks.state == .notRunning ? .available : .running
     }
 
+    // A package manager can remove the bundle itself, before our normal deletion
+    // gate runs. Recheck after any backup or authorization delay.
+    func commandBlocker(for app: InstalledApp, reviewed: BundleItem) async -> SkipReason? {
+        switch await currentAvailability(of: app) {
+        case .protected, .managed: return .protected
+        case .running: return .running
+        case .available: break
+        }
+        let unchanged = try? await executor.run {
+            var info = stat()
+            return lstat(app.id, &info) == 0 && FileSnapshot(info) == reviewed.snapshot
+        }
+        return unchanged == true ? nil : .changed
+    }
+
     private func bundleItem(of app: InstalledApp) async -> BundleItem? {
         let path = app.id
         var info = stat()
@@ -438,8 +453,14 @@ public final class AppsSession {
     @discardableResult
     public func uninstall(mode: DeletionMode = .moveToTrash, dryRun: Bool = false) async -> CleanupSummary? {
         guard !isWorking, let current = detail, let bundle = current.bundle else { return nil }
+        let reviewed = selection
+        isWorking = true
         await refreshAvailability()
-        guard let detail, detail.app.id == current.app.id, detail.availability == .available else { return nil }
+        guard let detail, detail.app.id == current.app.id, detail.availability == .available, reviewed == selection
+        else {
+            isWorking = false
+            return nil
+        }
         let app = detail.app
         let owner = app.bundleIdentifier
         let bundleItem = Self.deletionItem(for: app, bundle: bundle)
@@ -450,7 +471,6 @@ public final class AppsSession {
         // The app is quit and its bundle goes first, so its launch daemons are orphans by the time the helper looks.
         let system = chosen.compactMap { helperItem(for: $0, owner: nil) }
 
-        isWorking = true
         let (results, bundleDone) = await remove(
             bundle: bundleItem, owned: owned, system: system, mode: mode, dryRun: dryRun, operationID: UUID())
         isWorking = false
@@ -579,10 +599,15 @@ public final class AppsSession {
     @discardableResult
     public func uninstallWithHomebrew() async -> CommandResult? {
         guard !isWorking, let homebrew, let command = homebrewCommand, let current = detail else { return nil }
-        await refreshAvailability()
-        guard detail?.app.id == current.app.id, detail?.availability == .available else { return nil }
+        guard let bundle = current.bundle else { return nil }
+        isWorking = true
         let app = current.app
-        let bytes = current.bundle?.reclaimableSize ?? 0
+        guard await commandBlocker(for: app, reviewed: bundle) == nil, detail?.app.id == app.id else {
+            isWorking = false
+            await refreshAvailability()
+            return nil
+        }
+        let bytes = bundle.reclaimableSize
         let operation = UUID()
         func record(_ outcome: ActivityRecord.Outcome) async -> Bool {
             let entry = ActivityRecord(
@@ -590,9 +615,10 @@ public final class AppsSession {
                 outcome: outcome)
             return (try? await log.append(entry)) != nil
         }
-        guard await record(.intent) else { return nil }  // never act without a log entry
-
-        isWorking = true
+        guard await record(.intent) else {
+            isWorking = false
+            return nil
+        }
         homebrewRun += 1
         let run = homebrewRun
         homebrewOutput = []

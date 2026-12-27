@@ -39,7 +39,7 @@ struct SimilarPhotosView: View {
             .detailsPanel(isPresented: $showsInspector, style: .comparison) {
                 SimilarPhotoComparison(session: session, path: focusedPath)
             }
-            .sheet(isPresented: $isConfirming) {
+            .workspaceSheet(isPresented: $isConfirming) {
                 ConfirmCleanupSheet(paths: session.marked, bytes: session.markedBytes, symbol: "photo") { mode in
                     isConfirming = false
                     Task { feedback.cleanup(await session.moveMarkedToTrash(mode: mode)) }

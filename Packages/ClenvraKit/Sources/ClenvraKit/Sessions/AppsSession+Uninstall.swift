@@ -150,6 +150,10 @@ extension AppsSession {
                 if !defaultsOnly, mode == .irreversible, !dryRun,
                     let command = homebrewUninstallCommand(for: plan.source)
                 {
+                    if let reason = await commandBlocker(for: app, reviewed: bundle) {
+                        result.skipped.append((app.name, reason))
+                        continue
+                    }
                     if let failure = await runHomebrew(
                         command, app: app, bytes: bundle.reclaimableSize, operationID: operation)
                     {
@@ -194,7 +198,9 @@ extension AppsSession {
         let items = confirmed.items.filter { paths.contains($0.path) }
         // An app shown as kept stays kept, even if it could go now: the user did not confirm removing it.
         let skip: SkipReason? =
-            confirmed.skip ?? (confirmed.bundle == nil || current.source != confirmed.source ? .changed : nil)
+            confirmed.skip
+            ?? (confirmed.bundle == nil || current.bundle?.snapshot != confirmed.bundle?.snapshot
+                || current.source != confirmed.source ? .changed : nil)
         return UninstallPlan(
             app: current.app, bundle: confirmed.bundle, items: items, kept: current.kept, source: confirmed.source,
             skip: skip)

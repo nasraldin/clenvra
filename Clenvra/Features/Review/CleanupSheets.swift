@@ -13,6 +13,19 @@ struct DeleteReviewSheet<Rows: View, Options: View>: View {
     var permanentTitle: LocalizedStringResource = "Delete Permanently"
     var trashTitle: LocalizedStringResource = "Move to Trash"
     var enabled = true
+    var ownerIDs: Set<String> = []
+    @State private var openOwners: [String: String] = [:]
+
+    // Apps can start while a review is on screen. The executor also rechecks
+    // ownership independently immediately before touching each file.
+    private func refreshOwners() {
+        var names: [String: String] = [:]
+        for app in NSWorkspace.shared.runningApplications where !app.isTerminated {
+            guard let id = app.bundleIdentifier, ownerIDs.contains(id) else { continue }
+            names[id] = app.localizedName ?? id
+        }
+        openOwners = names
+    }
     @ViewBuilder let rows: () -> Rows
     @ViewBuilder let options: () -> Options
     let confirm: (DeletionMode) -> Void
@@ -46,14 +59,24 @@ struct DeleteReviewSheet<Rows: View, Options: View>: View {
             }
 
             ScrollView {
-                VStack(spacing: 0) { rows() }
-                    .padding(.horizontal, 12).workspacePanel()
-                    .padding(.trailing, listHeight > 276 ? 12 : 0)
-                    .onGeometryChange(for: CGFloat.self) {
-                        $0.size.height
-                    } action: {
-                        listHeight = $0
+                VStack(spacing: 0) {
+                    ForEach(openOwners.keys.sorted(), id: \.self) { id in
+                        HStack {
+                            Text("Quit \(openOwners[id] ?? id) first").font(.callout)
+                            Spacer()
+                            QuitForReview(bundleID: id) { refreshOwners() }
+                        }.padding(.vertical, 8)
+                        Divider()
                     }
+                    rows()
+                }
+                .padding(.horizontal, 12).workspacePanel()
+                .padding(.trailing, listHeight > 276 ? 12 : 0)
+                .onGeometryChange(for: CGFloat.self) {
+                    $0.size.height
+                } action: {
+                    listHeight = $0
+                }
             }.workspaceScrolling().frame(height: min(listHeight, 276))
                 .scrollBounceBehavior(.basedOnSize)
 
@@ -84,7 +107,7 @@ struct DeleteReviewSheet<Rows: View, Options: View>: View {
                     }.tint(.blue).accessibilityIdentifier(identifier + ".trash")
                 }
             }
-            .disabled(!enabled || count == 0)
+            .disabled(!enabled || count == 0 || !openOwners.isEmpty)
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .fontWeight(.medium)
@@ -92,6 +115,13 @@ struct DeleteReviewSheet<Rows: View, Options: View>: View {
         .padding(22).frame(width: 560)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(identifier + ".confirm")
+        .onChange(of: ownerIDs, initial: true) { refreshOwners() }
+        .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)) {
+            _ in refreshOwners()
+        }
+        .onReceive(
+            NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)
+        ) { _ in refreshOwners() }
     }
 }
 
@@ -132,13 +162,14 @@ struct ConfirmCleanupSheet: View {
     let bytes: Int64
     var symbol = "folder.fill"
     var title = Text("Delete selected items?")
+    var ownerIDs: Set<String> = []
     let confirm: (DeletionMode) -> Void
 
     var body: some View {
         let groups = Dictionary(grouping: paths.sorted()) { ($0 as NSString).deletingLastPathComponent }
         let folders = groups.keys.sorted()
         DeleteReviewSheet(
-            title: title, count: paths.count, bytes: bytes
+            title: title, count: paths.count, bytes: bytes, ownerIDs: ownerIDs
         ) {
             ForEach(folders, id: \.self) { folder in
                 let files = groups[folder] ?? []
@@ -173,27 +204,33 @@ struct CleanupResultSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if isPreview {
-                Text("Preview: \(summary.wouldRemoveCount) items can be removed")
-                    .font(.title3.bold())
+                WorkspaceSheetHeading(
+                    title: Text("Preview: \(summary.wouldRemoveCount) items can be removed"), symbol: "eye")
                 Text("Nothing was changed.")
                     .foregroundStyle(.secondary)
             } else {
                 if summary.movedToTrashCount > 0 {
-                    Text("Moved \(summary.movedToTrashCount) items to the Trash").font(.title3.bold())
+                    WorkspaceSheetHeading(
+                        title: Text("Moved \(summary.movedToTrashCount) items to the Trash"), symbol: "trash")
                 } else if summary.removedPermanentlyCount == 0 {
-                    Text("Nothing was changed.").font(.title3.bold())
+                    WorkspaceSheetHeading(title: Text("Nothing was changed."), symbol: "info.circle")
                 }
                 if summary.removedPermanentlyCount > 0 {
-                    Text("\(summary.removedPermanentlyCount) permanently deleted").font(.headline)
+                    let label = Text("\(summary.removedPermanentlyCount) permanently deleted")
+                    if summary.movedToTrashCount == 0 {
+                        WorkspaceSheetHeading(title: label, symbol: "trash.slash")
+                    } else {
+                        label.font(.headline)
+                    }
                 }
                 if summary.movedToTrashCount > 0 {
                     // Items in the Trash still use the disk until the Trash is emptied (field issue F2).
                     Text(
-                        "About \(summary.freedBytes.formatted(.byteCount(style: .file))) is now in the Trash. Empty the Trash to free that space; until then you can put items back."
+                        "About \(summary.trashedBytes.formatted(.byteCount(style: .file))) is now in the Trash. Empty the Trash to free that space; until then you can put items back."
                     )
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                } else {
+                } else if summary.removedPermanentlyCount > 0 {
                     Text("Freed about \(summary.freedBytes.formatted(.byteCount(style: .file))).")
                 }
             }

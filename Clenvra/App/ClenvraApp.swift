@@ -18,7 +18,7 @@ struct ClenvraApp: App {
                 .task { await environment.prepareTools() }
                 .task { await environment.refreshHelper() }
                 .task { environment.scheduler.start() }
-                .sheet(
+                .workspaceSheet(
                     isPresented: Binding(
                         get: { !hasSeenPermissionsGuide && !dismissedPermissionsGuide },
                         set: { isShown in
@@ -31,7 +31,7 @@ struct ClenvraApp: App {
                     PermissionsGuideView(home: environment.home)
                 }
                 .preferredColorScheme(Self.forcedColorScheme)
-                .onAppear(perform: Self.placeOnMainDisplayForUITests)
+                .onAppear(perform: Self.fitMainWindow)
         }
         .windowToolbarStyle(.expanded)
         .defaultSize(width: 1100, height: 720)
@@ -76,26 +76,25 @@ struct ClenvraApp: App {
         }
     }
 
-    /// UI tests pass `-ClenvraUITestMainDisplay YES`: with several displays macOS may open the window on another
-    /// one, where XCUITest clicks and screenshots miss it. Centre it on the display with the menu bar instead.
-    /// Debug builds only.
-    private static func placeOnMainDisplayForUITests() {
+    /// Restoring a window from a larger display can leave both toolbar edges offscreen.
+    private static func fitMainWindow() {
         #if DEBUG
-            guard UserDefaults.standard.bool(forKey: "ClenvraUITestMainDisplay"),
-                let screen = NSScreen.screens.first
-            else { return }
-            // After SwiftUI has created and positioned the window.
-            DispatchQueue.main.async {
-                for window in NSApp.windows where window.isVisible && window.canBecomeMain {
-                    let area = screen.visibleFrame
-                    var frame = window.frame
-                    frame.size.width = min(frame.width, area.width)
-                    frame.size.height = min(frame.height, area.height)
-                    frame.origin = CGPoint(x: area.midX - frame.width / 2, y: area.midY - frame.height / 2)
-                    window.setFrame(frame, display: true)
-                }
-            }
+            let centerForTests = UserDefaults.standard.bool(forKey: "ClenvraUITestMainDisplay")
+        #else
+            let centerForTests = false
         #endif
+        DispatchQueue.main.async {
+            for window in NSApp.windows where window.isVisible && window.canBecomeMain {
+                guard let screen = centerForTests ? NSScreen.screens.first : window.screen else { continue }
+                let area = screen.visibleFrame
+                var frame = window.frame
+                guard centerForTests || frame.width > area.width || frame.height > area.height else { continue }
+                frame.size.width = min(frame.width, area.width)
+                frame.size.height = min(frame.height, area.height)
+                frame.origin = CGPoint(x: area.midX - frame.width / 2, y: area.midY - frame.height / 2)
+                window.setFrame(frame, display: true)
+            }
+        }
     }
 
     /// UI tests pass `-ClenvraUITestAppearance light|dark` to run in either appearance whatever the Mac uses.

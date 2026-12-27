@@ -26,7 +26,7 @@ struct MacHeader<Action: View>: View {
                                 .accessibilityIdentifier("overview.macDetails")
                                 .popover(isPresented: $details) { MacDetailsView(mac: mac, volume: volume) }
                         }
-                        Text(verbatim: "macOS " + mac.system).foregroundStyle(.secondary)
+                        Text(verbatim: "macOS " + mac.system).foregroundStyle(.primary.opacity(0.82))
                     }
                     Spacer()
                     action()
@@ -53,13 +53,13 @@ struct MacHeader<Action: View>: View {
 
     private func spec(_ title: LocalizedStringResource, _ value: String, _ symbol: String) -> some View {
         VStack(alignment: .leading, spacing: 3) {
-            if !layout.compact { Text(title).font(.callout).foregroundStyle(.secondary) }
+            if !layout.compact { Text(title).font(.callout).foregroundStyle(.primary.opacity(0.82)) }
             HStack(spacing: 4) {
-                if layout.compact { Image(systemName: symbol).foregroundStyle(.secondary) }
+                if layout.compact { Image(systemName: symbol).foregroundStyle(.primary.opacity(0.82)) }
                 Text(verbatim: value).font(.headline)
             }
         }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .ignore).accessibilityLabel(
             Text(title)
-        ).accessibilityValue(value)
+        ).accessibilityValue(value).accessibilityAddTraits(.isStaticText)
     }
 }

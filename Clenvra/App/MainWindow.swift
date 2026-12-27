@@ -113,7 +113,7 @@ struct MainWindow: View {
                         }
                         .buttonStyle(.plain)
                         .keyboardShortcut("[", modifiers: .command)
-                        .accessibilityIdentifier("page.back")
+                        .accessibilityLabel(Text("Back")).accessibilityIdentifier("page.back")
                         .help("Back")
                         Button {
                             destination = sectionHome
@@ -121,7 +121,7 @@ struct MainWindow: View {
                             ToolbarLabel(title: "Home", symbol: AppSection.overview.symbol, iconOnly: true)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityIdentifier("page.home")
+                        .accessibilityLabel(Text("Home")).accessibilityIdentifier("page.home")
                         .accessibilityHint(Text(sectionHome.title))
                         .help(Text(sectionHome.title))
                     }
@@ -140,12 +140,14 @@ struct MainWindow: View {
                             destination = .page(.activity)
                         } label: {
                             ToolbarLabel(title: "Activity", symbol: AppSection.activity.symbol, iconOnly: true)
-                        }.help("Activity").accessibilityIdentifier("overview.activity")
+                        }.help("Activity").accessibilityLabel(Text("Activity")).accessibilityIdentifier(
+                            "overview.activity")
                         Button {
                             openSettings()
                         } label: {
                             ToolbarLabel(title: "Settings", symbol: "gearshape", iconOnly: true)
-                        }.help("Settings").accessibilityIdentifier("overview.settings")
+                        }.help("Settings").accessibilityLabel(Text("Settings")).accessibilityIdentifier(
+                            "overview.settings")
                     }.buttonStyle(.plain)
                 }.sharedBackgroundVisibility(.hidden)
             } else if let section = destination.section {
@@ -157,7 +159,7 @@ struct MainWindow: View {
         .environment(\.headerWidth, windowWidth - headerSidebarWidth)
         .environment(navigation)
         .environment(feedback)
-        .sheet(
+        .workspaceSheet(
             item: $feedback.details,
             onDismiss: {
                 if openBackups {
@@ -179,7 +181,7 @@ struct MainWindow: View {
             case nil: EmptyView()
             }
         }
-        .sheet(isPresented: $showBackups) {
+        .workspaceSheet(isPresented: $showBackups) {
             AppBackupsSheet(session: environment.appsSession, folder: environment.appBackupFolder)
         }
         .environment(searchRouter)
@@ -234,7 +236,9 @@ struct MainWindow: View {
                 isCompact || !showsSidebar
                     ? "Show the sidebar with names" : "Show only icons in the sidebar")
         )
-        .accessibilityIdentifier("sidebar.toggle")
+        .accessibilityLabel(
+            isCompact || !showsSidebar ? Text("Show the sidebar with names") : Text("Show only icons in the sidebar")
+        ).accessibilityIdentifier("sidebar.toggle")
     }
 
     private static let compactWidth = WorkspaceLayout.iconButtonSize + 2 * WorkspaceLayout.inset

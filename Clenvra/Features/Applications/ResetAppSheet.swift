@@ -29,13 +29,7 @@ struct ResetAppSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label {
-                Text("Reset \(app.name)?")
-                    .font(.title3.bold())
-            } icon: {
-                Image(systemName: "arrow.counterclockwise")
-                    .foregroundStyle(.secondary)
-            }
+            WorkspaceSheetHeading(title: Text("Reset \(app.name)?"), symbol: "arrow.counterclockwise")
             Text("Removes the app's settings, caches and saved state. The app stays installed.")
                 .foregroundStyle(.secondary)
             if isRunning {
@@ -47,10 +41,11 @@ struct ResetAppSheet: View {
                     }
                     .foregroundStyle(.secondary)
                     Spacer()
-                    Button {
-                        Task { await session.quitSelectedApp() }
-                    } label: {
-                        Text("Quit \(app.name)")
+                    QuitForReview(bundleID: app.bundleIdentifier, path: app.id) {
+                        let updated = await session.resetItems(for: app)
+                        items = updated
+                        selection.formIntersection(updated.filter { session.isSelectable($0) }.map(\.path))
+                        await session.refreshAvailability()
                     }
                 }
             }
@@ -94,16 +89,16 @@ struct ResetAppSheet: View {
                 found.filter { $0.isSelectedByDefault && $0.confidence != .possible && session.isSelectable($0) }
                     .map(\.path))
         }
-        .sheet(isPresented: $isConfirming) {
+        .workspaceSheet(isPresented: $isConfirming) {
             ConfirmCleanupSheet(
                 paths: Set(chosen.map(\.path)), bytes: chosenBytes, symbol: "arrow.counterclockwise",
-                title: Text("Reset \(app.name)?")
+                title: Text("Reset \(app.name)?"), ownerIDs: Set([app.bundleIdentifier].compactMap { $0 })
             ) { mode in
                 isConfirming = false
                 reset(chosen, mode)
             }
         }
-        .sheet(item: $preview) { shown in
+        .workspaceSheet(item: $preview) { shown in
             if let summary = shown.summary {
                 CleanupResultSheet(summary: summary, isPreview: true)
             } else {

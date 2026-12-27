@@ -86,6 +86,8 @@ private struct SystemSecurityView: View {
                             SecurityCheckCard(check: check, height: height)
                         }
                     }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(Text("Security Protections"))
                 }
                 .frame(maxWidth: .infinity)
             }.workspaceScrolling()
@@ -289,7 +291,7 @@ private struct SnapshotsView: View {
                         ? "macOS removes these by itself when space runs low. Deleting one frees space now, but you can no longer restore from it. This cannot be undone."
                         : "macOS removes these by itself when space runs low. To delete one now, install the System Helper in Settings."
                 )
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.supportingText)
                 if session.snapshots.isEmpty {
                     Label(
                         "No local snapshots on this Mac.",
@@ -323,6 +325,8 @@ private struct SnapshotsView: View {
                     .workspacePanel()
                 }
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(Text("Local Time Machine Snapshots"))
         }.workspaceScrolling()
             .pageState(isShown: preparing || session.isLoading) {
                 ScanProgressPage("Looking for snapshots…", symbol: "clock.arrow.circlepath")
@@ -347,7 +351,7 @@ private struct SnapshotsView: View {
                     .disabled(session.isLoading)
                 }
             }
-            .sheet(isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } })) {
+            .workspaceSheet(isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } })) {
                 if let snapshot = confirming {
                     DeleteReviewSheet(title: Text("Delete this snapshot?"), count: 1, allowsTrash: false) {
                         DeleteReviewRow(

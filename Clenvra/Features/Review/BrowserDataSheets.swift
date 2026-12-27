@@ -106,7 +106,8 @@ struct ConfirmBrowserDataSheet: View {
         let browsers = Browser.allCases.filter { byBrowser[$0] != nil }
         DeleteReviewSheet(
             title: Text("Delete browser data?"), count: items.count,
-            bytes: items.reduce(0) { $0 + $1.candidate.reclaimableSize }, identifier: "browserData"
+            bytes: items.reduce(0) { $0 + $1.candidate.reclaimableSize }, identifier: "browserData",
+            ownerIDs: Set(browsers.map(\.bundleIdentifier))
         ) {
             ForEach(browsers, id: \.self) { browser in
                 if let selected = byBrowser[browser] {

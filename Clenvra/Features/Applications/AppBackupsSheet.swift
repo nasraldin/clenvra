@@ -41,8 +41,7 @@ struct AppBackupsSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("App Backups")
-                .font(.title3.bold())
+            WorkspaceSheetHeading(title: Text("App Backups"), symbol: "externaldrive")
             PathText(path: folder.path(percentEncoded: false))
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -100,7 +99,7 @@ struct AppBackupsSheet: View {
         .padding(24)
         .frame(width: 720)
         .task { await reload() }
-        .sheet(isPresented: $isConfirmingTrash) {
+        .workspaceSheet(isPresented: $isConfirmingTrash) {
             DeleteReviewSheet(
                 title: Text("Delete backups?"), count: selected.count,
                 bytes: selected.reduce(0) { $0 + $1.archiveBytes }
@@ -121,7 +120,7 @@ struct AppBackupsSheet: View {
             }
         }
         .overlay(alignment: .top) { OperationBanner(feedback: feedback) }
-        .sheet(item: $restoreResults) { shown in
+        .workspaceSheet(item: $restoreResults) { shown in
             RestoreResultSheet(results: shown.results)
         }
     }
@@ -288,8 +287,7 @@ private struct RestoreResultSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text("Restored \(restoredCount) items")
-                .font(.title3.bold())
+            WorkspaceSheetHeading(title: Text("Restored \(restoredCount) items"), symbol: "clock.arrow.circlepath")
             if !movedToTrash.isEmpty {
                 Text("\(movedToTrash.count) current items were moved to the Trash first")
                     .font(.headline)

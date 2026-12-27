@@ -74,9 +74,10 @@ final class OperationFeedback {
         if moved + removed > 0 { parts.append(size) }
         if skipped > 0 { parts.append(String(localized: "\(skipped) items were skipped")) }
         if parts.isEmpty { parts.append(String(localized: "Nothing was changed.")) }
-        let status: Status = skipped == 0 ? .success : moved + removed == 0 ? .failure : .partial
+        let status: Status = moved + removed == 0 ? .failure : skipped == 0 ? .success : .partial
         show(
-            status, skipped == 0 ? "Cleanup complete" : status == .failure ? "Cleanup failed" : "Cleanup incomplete",
+            status,
+            status == .success ? "Cleanup complete" : status == .failure ? "Cleanup failed" : "Cleanup incomplete",
             parts.joined(separator: " · "), report: .cleanup(summary))
     }
 
@@ -95,7 +96,7 @@ final class OperationFeedback {
     }
 
     func applications(_ result: AppsSession.BatchUninstallResult, permanent: Bool) {
-        let failed = !result.skipped.isEmpty || !result.summary.problems.isEmpty
+        let failed = result.removed.isEmpty || !result.skipped.isEmpty || !result.summary.problems.isEmpty
         let status: Status = !failed ? .success : result.removed.isEmpty ? .failure : .partial
         show(
             status,
@@ -112,6 +113,7 @@ final class OperationFeedback {
     }
 
     func scanRules(_ session: CleanupSession, section: AppSection) async {
+        guard session.phase == .ready || session.phase == .idle else { return }
         await session.scan()
         let items = session.groups.flatMap(\.candidates)
         scan(
@@ -172,7 +174,10 @@ struct OperationBanner: View {
             .padding(16)
             .frame(maxWidth: 560)
             .background(.regularMaterial, in: .rect(cornerRadius: 16))
-            .overlay { RoundedRectangle(cornerRadius: 16).strokeBorder(.separator.opacity(0.55)) }
+            .overlay {
+                RoundedRectangle(cornerRadius: 16).strokeBorder(.separator.opacity(0.55))
+                    .allowsHitTesting(false)
+            }
             .shadow(color: .black.opacity(0.14), radius: 12, y: 4)
             .padding(16)
             .onHover { inside in

@@ -24,7 +24,12 @@ final class StoreScreenshotUITests: XCTestCase {
                 } else {
                     scanAndWait(in: app, timeout: 180)
                 }
-                sleep(2)
+                waitForClearScreenshot(in: app)
+                if page == "storage" {
+                    let footer = app.buttons["storage.deleteSelected"].firstMatch
+                    XCTAssertTrue(footer.waitForExistence(timeout: 10))
+                    XCTAssertTrue(app.windows.firstMatch.frame.contains(footer.frame), "Space Map footer clipped")
+                }
                 app.activate()
                 let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
                 shot.name = String(format: "store-%02d-%@-%@", index + 1, page, language)
@@ -39,10 +44,10 @@ final class StoreScreenshotUITests: XCTestCase {
     @MainActor
     private func scanEverything(in app: XCUIApplication) {
         let scan = app.buttons["overview.scanEverything"].firstMatch
-        guard scan.waitForExistence(timeout: 5) else { return }
+        XCTAssertTrue(scan.waitForExistence(timeout: 5))
         scan.click()
         let rescan = app.buttons["overview.rescan"].firstMatch
         let done = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: rescan)
-        _ = XCTWaiter.wait(for: [done], timeout: 300)
+        XCTAssertEqual(XCTWaiter.wait(for: [done], timeout: 300), .completed)
     }
 }

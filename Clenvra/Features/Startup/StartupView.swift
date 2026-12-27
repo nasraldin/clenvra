@@ -57,7 +57,7 @@ struct StartupView: View {
             }
             // Listing what is installed is instant and changes nothing, like Finder showing a folder.
             .task(id: installedApps.count) { await reload() }
-            .sheet(isPresented: Binding(get: { !removing.isEmpty }, set: { if !$0 { removing = [] } })) {
+            .workspaceSheet(isPresented: Binding(get: { !removing.isEmpty }, set: { if !$0 { removing = [] } })) {
                 DeleteReviewSheet(
                     title: removing.count == 1
                         ? Text("Remove this startup item?") : Text("Remove \(removing.count) startup items?"),
@@ -79,11 +79,19 @@ struct StartupView: View {
                     removing = []
                 }
             }
-            .alert(
-                helperNeedsUpdate ? Text("Update Clenvra’s helper?") : Text("Install Clenvra’s helper?"),
-                isPresented: $asksForHelper
-            ) {
-                Button {
+            .workspaceSheet(isPresented: $asksForHelper) {
+                WorkspaceDecision(
+                    title: helperNeedsUpdate ? Text("Update Clenvra’s helper?") : Text("Install Clenvra’s helper?"),
+                    message:
+                        helperNeedsUpdate
+                        ? Text(
+                            "This item is for all users, so it is changed through Clenvra’s helper. The installed helper is from another version of Clenvra or is not answering; update it, then try again. macOS may ask you to approve it."
+                        )
+                        : Text(
+                            "This item is for all users, so it is changed through Clenvra’s helper. Install it in Settings › System Helper, then try again."
+                        ), symbol: "lock.shield", identifier: "startup.helper",
+                    actionTitle: helperNeedsUpdate ? Text("Update Helper") : Text("Open Settings")
+                ) {
                     if helperNeedsUpdate {
                         Task {
                             if !(await updateHelper()) {
@@ -95,21 +103,7 @@ struct StartupView: View {
                     } else {
                         openSettings()
                     }
-                } label: {
-                    helperNeedsUpdate ? Text("Update Helper") : Text("Open Settings")
                 }
-                Button(role: .cancel) {
-                } label: {
-                    Text("Cancel")
-                }
-            } message: {
-                helperNeedsUpdate
-                    ? Text(
-                        "This item is for all users, so it is changed through Clenvra’s helper. The installed helper is from another version of Clenvra or is not answering; update it, then try again. macOS may ask you to approve it."
-                    )
-                    : Text(
-                        "This item is for all users, so it is changed through Clenvra’s helper. Install it in Settings › System Helper, then try again."
-                    )
             }
     }
 
@@ -151,10 +145,10 @@ struct StartupView: View {
                 TableColumn(Text("Runs")) { row in
                     if let item = row.item {
                         Text(item.scheduleDescription)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.supportingText)
                     } else {
                         Text("\(row.count) items")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.supportingText)
                     }
                 }
                 .width(compact ? 106 : 148)
@@ -166,7 +160,7 @@ struct StartupView: View {
                 } else if let group = row.group {
                     Text(group.statusSummary)
                         .lineLimit(2)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.supportingText)
                 }
             }
             .width(compact ? 140 : 224)

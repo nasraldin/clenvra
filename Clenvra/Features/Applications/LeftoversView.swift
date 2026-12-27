@@ -40,7 +40,7 @@ struct LeftoversView: View {
             .detailsPanel(isPresented: $showsInspector) {
                 inspector
             }
-            .sheet(isPresented: $isConfirming) {
+            .workspaceSheet(isPresented: $isConfirming) {
                 ConfirmCleanupSheet(
                     paths: session.leftoverSelection, bytes: session.leftoverSelectedBytes, symbol: "shippingbox"
                 ) { mode in
@@ -50,7 +50,7 @@ struct LeftoversView: View {
                     }
                 }
             }
-            .sheet(item: $shownSummary) { shown in
+            .workspaceSheet(item: $shownSummary) { shown in
                 CleanupResultSheet(summary: shown.summary, isPreview: shown.isPreview)
             }
             .task {
@@ -132,10 +132,10 @@ struct LeftoversView: View {
             TableColumn(Text("Kind")) { row in
                 if let item = row.item {
                     Text(item.kind.title)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.supportingText)
                 } else {
                     Text("\(row.itemCount) items")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.supportingText)
                 }
             }
             .width(narrowTable ? 90 : 130)

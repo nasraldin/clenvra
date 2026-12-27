@@ -185,6 +185,7 @@ struct ToolbarLabel: View {
         .padding(.horizontal, 5)
         .frame(minWidth: WorkspaceLayout.iconButtonSize, minHeight: WorkspaceLayout.iconButtonSize)
         .workspaceNavigationStyle(hovered: hovered && enabled)
+        .accessibilityLabel(Text(title))
         .onHover { hovered = $0 }
     }
 }
@@ -394,10 +395,10 @@ struct DateCell: View {
     var body: some View {
         if let date, date > .distantPast {
             Text(date, format: .dateTime.year().month(.abbreviated).day())
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.supportingText)
         } else {
             Text("Unknown")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.supportingText)
         }
     }
 }

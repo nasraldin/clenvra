@@ -35,6 +35,7 @@ struct PluginsView: View {
         let id: String
         let name: String
         let force: Bool
+        let request: QuitRequest
     }
 
     var body: some View {
@@ -53,28 +54,24 @@ struct PluginsView: View {
             ) { _ in
                 session.refreshRunningApps()
             }
-            .confirmationDialog(
-                quitTarget?.force == true ? "Force Quit Application" : "Quit Application",
-                isPresented: Binding(get: { quitTarget != nil }, set: { if !$0 { quitTarget = nil } }),
-                presenting: quitTarget
-            ) { target in
-                if target.force {
-                    Button("Force Quit", role: .destructive) {
-                        session.quitApp(target.id, force: true)
+            .workspaceSheet(item: $quitTarget) { target in
+                WorkspaceDecision(
+                    title: target.force ? Text("Force Quit Application") : Text("Quit Application"),
+                    message: target.force
+                        ? Text("Force quitting immediately terminates \(target.name). Any unsaved data will be lost.")
+                        : Text("Are you sure you want to quit \(target.name)? Unsaved changes may be lost."),
+                    symbol: "power", icon: IconCache.shared.icon(forFile: target.id),
+                    destructive: target.force, identifier: "extension.quit",
+                    actionTitle: target.force ? Text("Force Quit") : Text("Quit")
+                ) {
+                    guard let live = QuitRequest(bundleID: nil, path: target.id),
+                        Set(live.instances) == Set(target.request.instances),
+                        !target.request.instances.contains(where: \.isTerminated)
+                    else {
+                        session.refreshRunningApps()
+                        return
                     }
-                } else {
-                    Button("Quit", role: .destructive) {
-                        session.quitApp(target.id, force: false)
-                    }
-                }
-                Button("Cancel", role: .cancel) {
-                    quitTarget = nil
-                }
-            } message: { target in
-                if target.force {
-                    Text("Force quitting immediately terminates \(target.name). Any unsaved data will be lost.")
-                } else {
-                    Text("Are you sure you want to quit \(target.name)? Unsaved changes may be lost.")
+                    session.quitApp(target.id, force: target.force)
                 }
             }
             .workspaceFooter {
@@ -93,7 +90,7 @@ struct PluginsView: View {
             .detailsPanel(isPresented: $showsInspector) {
                 inspector
             }
-            .sheet(isPresented: $isConfirming) {
+            .workspaceSheet(isPresented: $isConfirming) {
                 ConfirmCleanupSheet(
                     paths: session.selectedPaths, bytes: session.selectedBytes, symbol: "puzzlepiece.extension"
                 ) { mode in
@@ -463,7 +460,11 @@ struct PluginsView: View {
     private func quitButton(appPath: String, name: String) -> some View {
         let force = session.needsForceQuit(appPath)
         return Button {
-            quitTarget = QuitTarget(id: appPath, name: name, force: force)
+            guard let request = QuitRequest(bundleID: nil, path: appPath) else {
+                session.refreshRunningApps()
+                return
+            }
+            quitTarget = QuitTarget(id: appPath, name: name, force: force, request: request)
         } label: {
             Text(force ? "Force Quit \(name)…" : "Quit \(name)…")
         }
@@ -562,7 +563,8 @@ extension PluginsSession.AppControl {
         },
         quit: { path, force in
             let apps = NSWorkspace.shared.runningApplications.filter {
-                $0 != NSRunningApplication.current && $0.bundleURL.map(bundlePath) == path
+                $0 != NSRunningApplication.current && !$0.isTerminated && $0.activationPolicy != .prohibited
+                    && $0.bundleIdentifier != "com.apple.finder" && $0.bundleURL.map(bundlePath) == path
             }
             return apps.map { force ? $0.forceTerminate() : $0.terminate() }.contains(true)
         })

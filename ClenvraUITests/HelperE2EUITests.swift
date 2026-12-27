@@ -10,7 +10,8 @@ final class HelperE2EUITests: XCTestCase {
 
     override func setUpWithError() throws {
         // Changes the machine for real: never outside the throwaway VM.
-        try XCTSkipUnless(ProcessInfo.processInfo.environment["CLENVRA_HELPER_E2E"] == "1", "Helper E2E is opt-in")
+        let env = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(env["CLENVRA_VM"] == "1" && env["CLENVRA_HELPER_E2E"] == "1", "Disposable VM only")
         continueAfterFailure = false
     }
 
@@ -57,11 +58,8 @@ final class HelperE2EUITests: XCTestCase {
         attach(settings.screenshot(), "login-items")
         settings.terminate()
 
-        // Back in Clenvra: the helper answers once approved (the section checks again on appearing).
+        // Returning from approval should refresh the existing pane.
         app.activate()
-        app.typeKey("w", modifierFlags: .command)
-        app.typeKey(",", modifierFlags: .command)
-        app.toolbars.buttons["System Helper"].firstMatch.click()
         XCTAssertTrue(
             app.buttons["settings.helper.remove"].firstMatch.waitForExistence(timeout: 30),
             "The helper did not come up after approval")
@@ -86,13 +84,7 @@ final class HelperE2EUITests: XCTestCase {
         answerPasswordDialog()
         XCTAssertTrue(
             app.staticTexts["Disabled"].firstMatch.waitForExistence(timeout: 30), "The daemon is not shown as disabled")
-        // Clenvra confirms what happened in an alert; Return presses its OK (a query for "OK" also finds the
-        // Touch Bar's copy, which cannot be clicked).
-        let confirmation = app.staticTexts.matching(NSPredicate(format: "value BEGINSWITH 'Disabled. It was stopped'"))
-            .firstMatch
-        XCTAssertTrue(confirmation.waitForExistence(timeout: 10), "No confirmation after Disable")
         attach(app.windows.firstMatch.screenshot(), "daemon-disabled")
-        app.typeKey(.return, modifierFlags: [])
     }
 
     /// Applications: check Writer, Uninstall Permanently without a backup; the helper asks for the password once
@@ -109,18 +101,18 @@ final class HelperE2EUITests: XCTestCase {
 
         let confirm = app.buttons["applications.uninstall.delete"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 30), "No Uninstall confirmation")
-        let backup = app.checkBoxes["Back up first"].firstMatch
-        if backup.exists, (backup.value as? Int) == 1 { backup.click() }
+        let backup = app.checkBoxes["applications.uninstall.backup"].firstMatch
+        XCTAssertTrue(backup.waitForExistence(timeout: 10))
+        if (backup.value as? Int) == 1 { backup.click() }
+        XCTAssertEqual(backup.value as? Int, 0)
         XCTAssertTrue(waitUntilEnabled(confirm), "Uninstall Permanently stays disabled")
         attach(app.windows.firstMatch.screenshot(), "uninstall-confirmation")
         confirm.click()
 
         // One password for the whole Uninstall: its root-owned files, its bundle and its installer record.
         answerPasswordDialog()
-        let done = app.buttons["Done"].firstMatch
-        XCTAssertTrue(done.waitForExistence(timeout: 60), "No result after Uninstall")
+        XCTAssertTrue(check.waitForNonExistence(timeout: 60), "Writer is still listed after uninstall")
         attach(app.windows.firstMatch.screenshot(), "uninstall-result")
-        done.click()
     }
 
     // MARK: - Helpers

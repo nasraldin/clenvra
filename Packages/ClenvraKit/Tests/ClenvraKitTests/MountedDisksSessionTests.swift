@@ -49,6 +49,31 @@ struct MountedDisksSessionTests {
         #expect(session.images.first?.imagePath == "/Users/me/Downloads/Clenvra-1.0.0.dmg")
     }
 
+    @Test("an earlier mount scan cannot restore a disk after a newer unmount")
+    func overlappingLoads() async {
+        let first = Mutex(true)
+        let (started, signal) = AsyncStream.makeStream(of: Bool.self)
+        let finish = DispatchSemaphore(value: 0)
+        let session = MountedDisksSession(
+            volumes: {
+                let isFirst = first.withLock { value in
+                    defer { value = false }
+                    return value
+                }
+                guard isFirst else { return [] }
+                signal.yield(true)
+                _ = finish.wait(timeout: .now() + 5)
+                return Self.all
+            }, imagePaths: { [:] }, eject: { _ in })
+        let older = Task { await session.load() }
+        for await _ in started { break }
+        await session.load()
+        finish.signal()
+        await older.value
+        #expect(session.images.isEmpty)
+        #expect(session.drives.isEmpty)
+    }
+
     @Test("ejecting one disk removes it from the list")
     func ejectOne() async throws {
         let ejected = EjectLog()

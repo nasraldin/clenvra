@@ -2,14 +2,21 @@
 # End-to-end test of the gap features in the disposable UI-test VM, on seeded test data only.
 # Never on a real Mac: the tests really remove what they find. Needs the VM from scripts/ui-tests-vm.sh.
 #
-# Seeds: a trashed app with Library data, a second drive "TestDrive" with an item in its Trash, generated blurry and
-# dark photos (from .build/e2e/photos, made from Apple's wallpapers). Then runs GapFeaturesE2EUITests and checks the
+# Seeds: a trashed app with Library data, a second drive "TestDrive" with an item in its Trash, synthetic blurry and
+# dark photos. Then runs GapFeaturesE2EUITests and checks the
 # files on disk.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 PHOTOS=.build/e2e/photos
-[[ -n "$(ls $PHOTOS/*.jpg 2>/dev/null)" ]] || { echo "✘ No test photos in $PHOTOS"; exit 1; }
+if [[ ! -d "$PHOTOS" ]]; then
+  command -v magick >/dev/null || { echo "Install ImageMagick to generate test photos."; exit 1; }
+  mkdir -p "$PHOTOS"
+  magick -size 1024x800 -seed 1 plasma:fractal -colorspace sRGB "$PHOTOS/photo1.jpg"
+  magick -size 1024x800 -seed 2 plasma:fractal -evaluate multiply 0.035 "$PHOTOS/photo2-dark.jpg"
+  magick -size 1024x800 -seed 3 plasma:fractal -blur 0x24 "$PHOTOS/photo3-blur.jpg"
+fi
+[[ -f "$PHOTOS/photo2-dark.jpg" ]] || { echo "Missing photo2-dark.jpg in $PHOTOS"; exit 1; }
 # A 512 MB APFS drive image, raw (what tart attaches), made fresh for each run.
 DISK=$PWD/.build/e2e/extra.img
 /bin/rm -f "$DISK" "${DISK%.img}.dmg"
@@ -52,8 +59,7 @@ EOF
 
 # A throwaway copy of the UI-test VM (copy-on-write, instant), so the removals never touch the shared VM.
 BASE=${CLENVRA_UI_VM:-clenvra-ui}
-E2E_VM=clenvra-e2e
-tart delete "$E2E_VM" >/dev/null 2>&1 || true
+E2E_VM=clenvra-e2e-$(uuidgen)
 tart clone "$BASE" "$E2E_VM"
 trap 'tart stop "$E2E_VM" >/dev/null 2>&1 || true; tart delete "$E2E_VM" >/dev/null 2>&1 || true; /bin/rm -f "$DISK"' EXIT
 

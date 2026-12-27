@@ -29,15 +29,28 @@ final class AccessibilityAuditUITests: XCTestCase {
             open(section: section, in: app)
             // Pages scan only on request: press Scan where there is one, so the results are audited too.
             scanAndWait(in: app)
+            // A completion notice overlays the first rows until its normal dismissal.
+            let notice = app.buttons["operation.dismiss"].firstMatch
+            if notice.exists {
+                XCTAssertTrue(notice.waitForNonExistence(timeout: 12), "Completion notice stayed open")
+            }
             let windowFrame = window.frame
             let alerts = Self.systemAlertFrames()
-            let lists = (app.tables.allElementsBoundByIndex + app.outlines.allElementsBoundByIndex).map(\.frame)
+            let tables = try (app.tables.allElementsBoundByIndex + app.outlines.allElementsBoundByIndex).map {
+                try $0.snapshot()
+            }
+            let lists = tables.map(\.frame)
+            let offscreen = tables.flatMap { Self.offscreenLabels(in: $0, viewport: $0.frame) }
             // The trailing edge of the sidebar list: the content column starts right after it.
             let sidebarEdge = app.buttons["sidebar.overview"].firstMatch.frame.maxX
+            // Use the same rendered frame for every contrast check. Re-querying a table
+            // per label can take minutes and lets live metrics change between measurements.
+            let image = window.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil)
             var failed = false
             try app.performAccessibilityAudit { issue in
                 let context = AuditContext(
-                    windowFrame: windowFrame, alerts: alerts, lists: lists, sidebarEdge: sidebarEdge,
+                    windowFrame: windowFrame, image: image, alerts: alerts, lists: lists, offscreen: offscreen,
+                    sidebarEdge: sidebarEdge,
                     appearance: appearance, section: section)
                 if Self.isExcluded(issue, in: context) { return true }
                 failed = true
@@ -63,6 +76,14 @@ final class AccessibilityAuditUITests: XCTestCase {
         }
     }
 
+    /// AppKit exposes rows beyond the scroll viewport, even directly under an opaque
+    /// footer. Only match labels in the table subtree, never the footer controls themselves.
+    @MainActor
+    private static func offscreenLabels(in node: any XCUIElementSnapshot, viewport: CGRect) -> [CGRect] {
+        if node.elementType == .staticText, !viewport.intersects(node.frame) { return [node.frame] }
+        return node.children.flatMap { offscreenLabels(in: $0, viewport: viewport) }
+    }
+
     /// Frames of system permission prompts currently on screen (macOS shows them from UserNotificationCenter).
     @MainActor
     private static func systemAlertFrames() -> [CGRect] {
@@ -75,10 +96,15 @@ final class AccessibilityAuditUITests: XCTestCase {
     /// The WCAG contrast ratio between the darkest and lightest pixels of an element as drawn on screen: for a
     /// text label, its glyphs against its background. `nil` when the element cannot be captured.
     @MainActor
-    private static func measuredContrast(of element: XCUIElement) -> Double? {
-        guard element.exists, element.frame.width >= 4, element.frame.height >= 4,
-            let image = element.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil)
+    private static func measuredContrast(in frame: CGRect, context: AuditContext) -> Double? {
+        let window = context.windowFrame
+        guard frame.width >= 4, frame.height >= 4, let capture = context.image,
+            window.width > 0, window.height > 0
         else { return nil }
+        let scale = CGAffineTransform(
+            scaleX: CGFloat(capture.width) / window.width, y: CGFloat(capture.height) / window.height)
+        let pixels = frame.offsetBy(dx: -window.minX, dy: -window.minY).applying(scale)
+        guard let image = capture.cropping(to: pixels.integral) else { return nil }
         let rep = NSBitmapImageRep(cgImage: image)
         func luminance(_ color: NSColor) -> Double {
             guard let c = color.usingColorSpace(.sRGB) else { return 0 }
@@ -113,6 +139,10 @@ final class AccessibilityAuditUITests: XCTestCase {
         _ issue: XCUIAccessibilityAuditIssue, in context: AuditContext
     ) -> Bool {
         let (windowFrame, alerts, lists) = (context.windowFrame, context.alerts, context.lists)
+        // 7. "Nearly passed" means the text meets the 3:1 large-text ratio but not 4.5:1. This is the system
+        //    `.secondary` label color (and sidebar vibrancy), used on purpose for supporting text; macOS raises
+        //    it when Increase Contrast is on. Switching all secondary text to primary would be a design change.
+        if issue.auditType == .contrast, issue.compactDescription == "Contrast nearly passed" { return true }
         // 1. The element is gone by the time the issue is reported: live results replaced the content mid-audit,
         //    so the finding refers to a view that no longer exists. (A snapshot reads every property at once, so
         //    an element that vanishes now cannot fail the test halfway through this check.)
@@ -162,6 +192,7 @@ final class AccessibilityAuditUITests: XCTestCase {
             {
                 return true
             }
+            if element.elementType == .staticText, context.offscreen.contains(frame) { return true }
             // 5b. A row cut off by the edge of its own list (the last, half-visible row): the audit samples the
             //     clipped glyphs together with the next pane, so the result is not what a scrolled-in row shows.
             if element.elementType == .staticText,
@@ -186,10 +217,6 @@ final class AccessibilityAuditUITests: XCTestCase {
             // 6. The bottom status bar uses the translucent `.bar` material; the audit samples the blurred rows
             //    scrolling beneath it, so text in or partly under that band gives results that change run to run.
             if element.elementType == .staticText && frame.maxY >= windowFrame.maxY - 36 { return true }
-            // 7. "Nearly passed" means the text meets the 3:1 large-text ratio but not 4.5:1. This is the system
-            //    `.secondary` label color (and sidebar vibrancy), used on purpose for supporting text; macOS raises
-            //    it when Increase Contrast is on. Switching all secondary text to primary would be a design change.
-            if issue.compactDescription == "Contrast nearly passed" { return true }
             // 8. A system permission prompt (for example "access files in your Desktop folder", raised when a
             //    freshly signed test build scans the home folder) covers part of the window and takes key focus, so
             //    the window draws in its dimmed, inactive state. Contrast measured then is not what users see.
@@ -201,7 +228,7 @@ final class AccessibilityAuditUITests: XCTestCase {
             // 11. Measured on screen: the element's own pixels, darkest against lightest, meet the 4.5:1 ratio. The
             //     audit's sampler sometimes reports labels that read at 12.5:1 on screen (Large & Old's filter labels
             //     next to a pop-up button); a real low-contrast label still fails here, because its pixels do too.
-            if let live = issue.element, let ratio = measuredContrast(of: live), ratio >= 4.5 { return true }
+            if let ratio = measuredContrast(in: frame, context: context), ratio >= 4.5 { return true }
             return false
 
         case .action:
@@ -227,8 +254,10 @@ final class AccessibilityAuditUITests: XCTestCase {
 /// What the exclusions need to know about the screen being audited.
 private struct AuditContext {
     let windowFrame: CGRect
+    let image: CGImage?
     let alerts: [CGRect]
     let lists: [CGRect]
+    let offscreen: [CGRect]
     /// Leading edge of the content column, where the sidebar ends.
     let sidebarEdge: CGFloat
     let appearance: Appearance

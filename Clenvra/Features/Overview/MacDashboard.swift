@@ -109,7 +109,7 @@ struct MacDashboard: View {
                 Text("Free \(disk.availableCapacity.formatted(.byteCount(style: .file)))").font(.headline)
                 Spacer()
                 Text("\(disk.actualFreeRatio.formatted(.percent.precision(.fractionLength(0)))) of disk free")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(.primary.opacity(0.82))
             }
             HStack {
                 diskKey(.instrument, Text("Used \(disk.usedExcludingPurgeable.formatted(.byteCount(style: .file)))"))
@@ -124,7 +124,7 @@ struct MacDashboard: View {
     private func diskKey(_ color: Color, _ label: Text) -> some View {
         HStack(spacing: 5) {
             Circle().fill(color).frame(width: 8, height: 8)
-            label.foregroundStyle(.secondary)
+            label.foregroundStyle(.primary.opacity(0.82))
         }
     }
 
@@ -133,7 +133,7 @@ struct MacDashboard: View {
             HStack {
                 Text("Battery")
                 if let condition = battery.condition {
-                    Text(verbatim: condition).font(.callout).foregroundStyle(.secondary)
+                    Text(verbatim: condition).font(.callout).foregroundStyle(.primary.opacity(0.82))
                 }
                 Spacer()
                 Text(Double(battery.chargePercent) / 100, format: .percent)
@@ -162,7 +162,7 @@ struct MacDashboard: View {
             HStack {
                 Text("Network").font(.title3.bold())
                 Spacer()
-                Text(connection ?? String(localized: "No connection")).foregroundStyle(.secondary)
+                Text(connection ?? String(localized: "No connection")).foregroundStyle(.primary.opacity(0.82))
             }
             liveChart([(traffic.map(\.down), downloadColor), (traffic.map(\.up), uploadColor)])
             HStack {
@@ -256,7 +256,7 @@ struct MacDashboard: View {
                 let usedBytes = bytes(Int64(health.usedMemory))
                 let totalBytes = bytes(Int64(health.totalPhysicalMemory))
                 Text("\(usedBytes) of \(totalBytes) used")
-                    .font(.callout).foregroundStyle(.secondary)
+                    .font(.callout).foregroundStyle(.primary.opacity(0.82))
                     .accessibilityIdentifier("overview.memoryUsage")
             }
             HStack(spacing: 22) {
@@ -296,7 +296,7 @@ struct MacDashboard: View {
                         Image(systemName: "thermometer.medium")
                     }.accessibilityLabel("Thermal State").accessibilityValue(Text(thermal(health.thermalState)))
                     Spacer()
-                    Text("Uptime").foregroundStyle(.secondary)
+                    Text("Uptime").foregroundStyle(.primary.opacity(0.82))
                     Text(duration(health.uptime))
                 } else {
                     metric("Thermal State", String(localized: thermal(health.thermalState)))
@@ -316,7 +316,7 @@ struct MacDashboard: View {
             if let latest = samples.last ?? nil {
                 Text(latest / 100, format: .percent.precision(.fractionLength(fractionDigits)))
             } else {
-                Text(verbatim: "—").foregroundStyle(.secondary)
+                Text(verbatim: "—").foregroundStyle(.primary.opacity(0.82))
             }
         }.font(.title3.bold())
         Canvas { context, size in
@@ -359,7 +359,7 @@ struct MacDashboard: View {
         _ name: LocalizedStringResource, _ value: String, symbol: String? = nil, color: Color = .instrument
     ) -> some View {
         VStack(alignment: .leading, spacing: layout.compact ? 0 : 2) {
-            Text(name).font(.callout).foregroundStyle(.secondary)
+            Text(name).font(.callout).foregroundStyle(.primary.opacity(0.82))
             HStack(spacing: 4) {
                 if let symbol { Image(systemName: symbol).foregroundStyle(color) }
                 Text(verbatim: value).font(symbol == nil || layout.compact ? .headline : .title3.bold())
@@ -370,7 +370,7 @@ struct MacDashboard: View {
     private func key(_ color: Color, _ title: LocalizedStringResource, _ value: Int64) -> some View {
         HStack(spacing: 5) {
             Circle().fill(color).frame(width: 8, height: 8)
-            Text(title).foregroundStyle(.secondary)
+            Text(title).foregroundStyle(.primary.opacity(0.82))
             Spacer(minLength: 2)
             Text(bytes(value)).fixedSize()
         }.accessibilityElement(children: .combine)

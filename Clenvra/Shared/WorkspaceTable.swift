@@ -334,6 +334,7 @@ struct TableSelectionFooter: View {
 }
 
 struct SelectionFooter<Options: View>: View {
+    @Environment(\.colorScheme) private var colorScheme
     let title: LocalizedStringResource
     let count: Int
     let bytes: Int64?
@@ -348,6 +349,8 @@ struct SelectionFooter<Options: View>: View {
     var body: some View {
         HStack(spacing: TableRowLayout.gap) {
             Menu(content: options) { Text(title) }
+                // Recreate the native pop-up so its label follows live appearance changes.
+                .id(colorScheme)
                 .fixedSize()
                 .accessibilityIdentifier(menuID)
             Spacer(minLength: 0)
@@ -426,7 +429,14 @@ extension View {
     func statusBarBackground() -> some View {
         frame(maxWidth: .infinity, minHeight: WorkspaceLayout.bar)
             .background(
-                Color(nsColor: .windowBackgroundColor.withAlphaComponent(1)),
+                WorkspaceBarFill(),
                 in: RoundedRectangle(cornerRadius: WorkspaceLayout.radius, style: .continuous))
+    }
+}
+
+/// Resolve the opaque fill in the window's appearance, even if it differs from macOS.
+private struct WorkspaceBarFill: ShapeStyle {
+    func resolve(in environment: EnvironmentValues) -> Color {
+        Color(white: environment.colorScheme == .dark ? 0.13 : 0.98)
     }
 }

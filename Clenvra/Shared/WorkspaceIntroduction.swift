@@ -160,7 +160,7 @@ struct PageHelp: View {
                 title: section == .browserData ? "About Browser Cleanup" : "Help", symbol: "questionmark.circle"
             )
         }.buttonStyle(.plain).help(Text("Help")).accessibilityIdentifier("page.help")
-            .popover(isPresented: $presented) {
+            .workspaceSheet(isPresented: $presented) {
                 AppPopover(
                     title: Text(section == .browserData ? "About Browser Cleanup" : section.title),
                     identifier: section.rawValue + ".help", subtitle: Text(section.guide.subtitle)

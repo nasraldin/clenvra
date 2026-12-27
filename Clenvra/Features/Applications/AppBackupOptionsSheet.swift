@@ -17,13 +17,7 @@ struct AppBackupOptionsSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Label {
-                Text("Back up \(apps.count) apps")
-                    .font(.title3.bold())
-            } icon: {
-                Image(systemName: "externaldrive.badge.plus")
-                    .foregroundStyle(.secondary)
-            }
+            WorkspaceSheetHeading(title: Text("Back up \(apps.count) apps"), symbol: "externaldrive.badge.plus")
             List(apps) { app in
                 HStack(spacing: 8) {
                     AppIcon(path: app.id, size: 20)

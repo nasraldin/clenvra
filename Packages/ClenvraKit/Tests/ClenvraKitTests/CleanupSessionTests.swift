@@ -113,6 +113,17 @@ struct CleanupSessionTests {
         #expect(session.selection.contains(path("Library/Caches/com.vendor.new")))
     }
 
+    @Test("a rescan retains explicit selections across rules regardless of completion order")
+    func multipleSelectedGroups() async {
+        let session = session()
+        await session.scan()
+        session.setSelected(true, category: .installers)
+        let reviewed = session.selection
+        #expect(reviewed.count == 3)
+        await session.scan()
+        #expect(session.selection == reviewed)
+    }
+
     @Test("results appear group by group while the scan is still running")
     func progressiveResults() async {
         let session = session()
@@ -221,7 +232,25 @@ struct CleanupSessionTests {
 
         let after = session.groups.first { $0.category == .trash }
         #expect(after?.candidates.isEmpty ?? true)
-        #expect(session.selection.isEmpty)
+        #expect(session.selection == [path("Library/Caches/com.vendor.big"), path("Library/Caches/com.vendor.small")])
+    }
+
+    @Test("Mixed cleanup preserves the Trash option for ordinary files")
+    func mixedActions() async throws {
+        try fixture.file("Drive/.Trashes/501/Old/file", bytes: 10)
+        let drive = path("Drive")
+        let session = session(extraRules: { RuleCatalog.volumeTrash(volumeRoots: [drive], uid: 501) })
+        await session.scan()
+        session.setSelected(true, category: .appCaches)
+        session.toggle(path("Drive/.Trashes/501/Old"))
+        #expect(session.selectionIncludesTrashableItems && session.selectionIncludesPermanentRemoval)
+        session.setRules([])
+        let summary = await session.clean()
+        #expect(summary.movedToTrashCount == 2)
+        #expect(summary.removedPermanentlyCount == 1)
+        #expect(summary.trashedBytes >= 301_000)
+        #expect(summary.permanentlyRemovedBytes > 0)
+        #expect(summary.problems.isEmpty)
     }
 
     @Test("a drive ejected before the scan leaves no rows and no error")

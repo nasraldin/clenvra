@@ -14,6 +14,13 @@ enum Appearance: String, CaseIterable {
     case light, dark
 }
 
+/// Hovering the notice pauses its timer, including when it covers the last scan button.
+@MainActor
+func waitForClearScreenshot(in app: XCUIApplication) {
+    app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.015)).hover()
+    XCTAssertTrue(app.buttons["operation.dismiss"].firstMatch.waitForNonExistence(timeout: 15))
+}
+
 /// Launches the app in a given language and appearance, independent of the Mac's own settings.
 ///
 /// Appearance is forced with `-ClenvraUITestAppearance`, which the debug app applies as its preferred color
@@ -125,11 +132,14 @@ func scanAndWait(in app: XCUIApplication, timeout: TimeInterval = 90) {
     let scan =
         app.buttons["browserData.scan"].firstMatch.exists
         ? app.buttons["browserData.scan"].firstMatch : app.buttons["review.scan"].firstMatch
-    let scanned = scan.waitForExistence(timeout: 2)
-    if scanned { scan.click() }
-    // Pages without a Scan button show their content at once.
-    _ = app.descendants(matching: .any)["review.results"].waitForExistence(timeout: scanned ? timeout : 5)
-    let scanning = app.descendants(matching: .any)["review.scanning"]
-    let finished = XCTNSPredicateExpectation(predicate: NSPredicate(format: "exists == false"), object: scanning)
-    _ = XCTWaiter.wait(for: [finished], timeout: timeout)
+    // A number of tools have their own results layout or an empty state. Wait for the
+    // shared introduction and progress screen to leave instead of assuming a results table.
+    if scan.waitForExistence(timeout: 2) {
+        scan.click()
+        XCTAssertTrue(scan.waitForNonExistence(timeout: 10), "Scan did not start")
+    }
+    let progressIDs = ["review.scanning", "storage.scanning", "duplicates.progress"]
+    let scanning = app.descendants(matching: .any)
+        .matching(NSPredicate(format: "identifier IN %@", progressIDs)).firstMatch
+    XCTAssertTrue(scanning.waitForNonExistence(timeout: timeout), "Scan did not finish")
 }

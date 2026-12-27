@@ -67,7 +67,7 @@ struct BrowserDataView: View {
         content
             .pageSearch(text: $searchText, prompt: "Search Browsers", section: .browserData)
             .workspaceToolbar { toolbar }
-            .sheet(item: $request) { review in
+            .workspaceSheet(item: $request) { review in
                 ConfirmBrowserDataSheet(items: review.items, icons: installed) { mode in
                     request = nil
                     Task { await clean(review, mode: mode) }
@@ -101,7 +101,7 @@ struct BrowserDataView: View {
         VStack(spacing: 0) {
             VStack(spacing: 6) {
                 Text("Review browser data").font(.title.bold())
-                Text("Removing cookies or site data signs you out of websites.").foregroundStyle(.secondary)
+                Text("Removing cookies or site data signs you out of websites.").foregroundStyle(Color.supportingText)
             }.padding(.bottom, WorkspaceLayout.gap)
             Divider()
             if browsers.isEmpty && !searchText.isEmpty {
@@ -122,6 +122,8 @@ struct BrowserDataView: View {
                             browserRow(browser)
                         }
                     }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(Text("Browser Cleanup"))
                 }.workspaceScrolling()
             }
         }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -158,25 +160,26 @@ struct BrowserDataView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: browser.displayName).font(.headline)
                     if items.isEmpty {
-                        Text(issues.isEmpty ? "Nothing found" : "Access limited").foregroundStyle(.secondary)
+                        Text(issues.isEmpty ? "Nothing found" : "Access limited").foregroundStyle(Color.supportingText)
                     } else {
                         HStack(spacing: 6) {
                             Text("\(items.count) items")
                             Text(verbatim: "·")
                             SizeText(bytes: items.reduce(0) { $0 + $1.candidate.reclaimableSize })
-                        }.foregroundStyle(.secondary)
+                        }.foregroundStyle(Color.supportingText)
                     }
                 }
                 Spacer()
             }.frame(minHeight: 46)
             BrowserNotes(
                 browser: browser, skipped: open ? issues : [], isBlocked: isBlocked(browser),
-                ownerState: ownerStates[browser]
+                ownerState: ownerStates[browser], rescan: start
             )
             .padding(.leading, TableRowLayout.indent)
             if !open && !issues.isEmpty && !items.isEmpty {
-                Label("Access limited", systemImage: "lock").foregroundStyle(.secondary).font(.callout).padding(
-                    .leading, 34)
+                Label("Access limited", systemImage: "lock").foregroundStyle(Color.supportingText).font(.callout)
+                    .padding(
+                        .leading, 34)
             }
             if !open && available.contains(where: { $0.removesBookmarks }) {
                 Label {
@@ -190,7 +193,7 @@ struct BrowserDataView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(profiles(of: browser)) { profile in
                         if showsProfileNames(of: browser) {
-                            Text(verbatim: profile.profile.name).font(.headline).foregroundStyle(.secondary)
+                            Text(verbatim: profile.profile.name).font(.headline).foregroundStyle(Color.supportingText)
                         }
                         ForEach(profile.groups) { group in
                             BrowserDataRow(group: group, session: session).frame(minHeight: 42)
@@ -335,14 +338,24 @@ private struct BrowserNotes: View {
     let skipped: [SkippedPath]
     let isBlocked: Bool
     let ownerState: OwnerState?
+    let rescan: () -> Void
 
     var body: some View {
         if isBlocked {
             note(symbol: "app.badge.clock") {
                 if ownerState == .unknown {
                     Text("Clenvra can't tell whether \(browser.displayName) is open, so its data is left alone.")
+                } else if QuitRequest(bundleID: browser.bundleIdentifier) == nil {
+                    HStack {
+                        Text("In use")
+                        Button("Check Again", action: rescan)
+                            .accessibilityIdentifier("browserData.recheck." + browser.rawValue)
+                    }
                 } else {
-                    Text("Quit \(browser.displayName) first")
+                    HStack {
+                        Text("Quit \(browser.displayName) first")
+                        QuitForReview(bundleID: browser.bundleIdentifier) { rescan() }
+                    }
                 }
             }
         }
@@ -383,7 +396,7 @@ private struct BrowserNotes: View {
             Image(systemName: symbol)
         }
         .font(.callout)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Color.supportingText)
     }
 }
 
@@ -401,14 +414,14 @@ private struct BrowserDataRow: View {
         ) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Image(systemName: group.dataType.symbol)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.supportingText)
                     .frame(width: 18)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(group.dataType.title)
                     Text(group.dataType.consequence)
                         .font(.callout)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.supportingText)
                     if group.dataType == .history && group.removesBookmarks {
                         Label {
                             Text(BrowserDataGroup.bookmarksWarning)
@@ -421,11 +434,11 @@ private struct BrowserDataRow: View {
                     if available.isEmpty && !group.items.contains(where: { $0.status == .inUse }) {
                         Text("macOS does not allow removing this.")
                             .font(.callout)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.supportingText)
                     }
                 }
                 Spacer(minLength: 12)
-                Text("\(group.items.count) items").foregroundStyle(.secondary).monospacedDigit()
+                Text("\(group.items.count) items").foregroundStyle(Color.supportingText).monospacedDigit()
                 SizeText(bytes: group.size)
                     .frame(minWidth: 80, alignment: .trailing)
             }

@@ -28,7 +28,7 @@ mkdir -p "$OUT"
 
 echo "▸ Starting $VM (no window)"
 # CLENVRA_VM_DISK attaches an extra test drive (a raw image file) for tests that need a second disk.
-tart run "$VM" --no-graphics --dir=repo:"$REPO" ${CLENVRA_VM_DISK:+--disk="$CLENVRA_VM_DISK"} >"$OUT/vm.log" 2>&1 &
+tart run "$VM" --no-graphics --dir=repo:"$REPO":ro --dir=results:"$OUT" ${CLENVRA_VM_DISK:+--disk="$CLENVRA_VM_DISK"} >"$OUT/vm.log" 2>&1 &
 VM_PID=$!
 stop_test_guest() {
   if kill -0 "$VM_PID" 2>/dev/null; then
@@ -61,7 +61,7 @@ fi
 
 echo "▸ UI tests: $FILTER"
 set +e
-tart exec "$VM" /bin/zsh -c "rm -rf ~/Results.xcresult && cd ~/clenvra && TEST_RUNNER_CLENVRA_VM=1 TEST_RUNNER_CLENVRA_SCREENSHOTS=${CLENVRA_SCREENSHOTS:-0} ${CLENVRA_E2E:+TEST_RUNNER_CLENVRA_E2E=1} ${CLENVRA_HELPER_E2E:+TEST_RUNNER_CLENVRA_HELPER_E2E=1} ${CLENVRA_STORE:+TEST_RUNNER_CLENVRA_STORE=1} ${CLENVRA_AUDIT_SECTIONS:+TEST_RUNNER_CLENVRA_AUDIT_SECTIONS=$CLENVRA_AUDIT_SECTIONS} xcodebuild test -workspace Clenvra.xcworkspace -scheme Clenvra \
+tart exec "$VM" /bin/zsh -c "rm -rf ~/Results.xcresult && cd ~/clenvra && TEST_RUNNER_CLENVRA_VM=1 TEST_RUNNER_CLENVRA_OWNER_E2E=${CLENVRA_OWNER_E2E:-0} TEST_RUNNER_CLENVRA_SCREENSHOTS=${CLENVRA_SCREENSHOTS:-0} ${CLENVRA_E2E:+TEST_RUNNER_CLENVRA_E2E=1} ${CLENVRA_HELPER_E2E:+TEST_RUNNER_CLENVRA_HELPER_E2E=1} ${CLENVRA_STORE:+TEST_RUNNER_CLENVRA_STORE=1} ${CLENVRA_AUDIT_SECTIONS:+TEST_RUNNER_CLENVRA_AUDIT_SECTIONS=$CLENVRA_AUDIT_SECTIONS} xcodebuild test -workspace Clenvra.xcworkspace -scheme Clenvra \
   -destination 'platform=macOS,arch=arm64' -derivedDataPath ~/dd -resultBundlePath ~/Results.xcresult \
   -only-testing:$FILTER -quiet \
   CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM="
@@ -75,7 +75,7 @@ if [[ -n "${CLENVRA_VM_VERIFY:-}" ]]; then
 fi
 
 echo "▸ Copying results back"
-tart exec "$VM" /bin/zsh -c "rm -rf '$GUEST_REPO/.build/ui-vm/Results.xcresult' && cp -R ~/Results.xcresult '$GUEST_REPO/.build/ui-vm/'" || true
+tart exec "$VM" /bin/zsh -c "cp -R ~/Results.xcresult '/Volumes/My Shared Files/results/'" || STATUS=1
 
 if [[ $STATUS -eq 0 ]]; then
   echo "✔ UI tests passed in $VM: $OUT/Results.xcresult"

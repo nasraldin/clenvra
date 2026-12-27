@@ -379,7 +379,9 @@ struct AppsSessionTests {
                   {"token": "renamed", "artifacts": [{"app": ["Source.app", {"target": "Other.app"}]}]}
                 ]}
                 """)
-        runner.stub(brew, ["uninstall", "--cask", "firefox"], stdout: "==> Uninstalling Cask firefox\n")
+        runner.stub(brew, ["uninstall", "--cask", "firefox"], stdout: "==> Uninstalling Cask firefox\n") {
+            try FileManager.default.removeItem(atPath: app.id)
+        }
         let session = session(homebrew: .init(brew: brew, runner: runner, caskroom: fixture.home + "/Caskroom"))
         await session.load()
 
@@ -390,7 +392,6 @@ struct AppsSessionTests {
         #expect(command.executable == brew)
         #expect(command.arguments == ["uninstall", "--cask", "firefox"])
 
-        try FileManager.default.removeItem(atPath: app.id)  // what brew would do
         let result = try #require(await session.uninstallWithHomebrew())
 
         #expect(result.exitStatus == 0)

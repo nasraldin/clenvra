@@ -8,7 +8,10 @@ struct ConfirmUninstallSheet: View {
     let confirm: (DeletionMode) -> Void
 
     var body: some View {
-        DeleteReviewSheet(title: Text("Delete selected items?"), count: items.count + 1, bytes: bytes) {
+        DeleteReviewSheet(
+            title: Text("Delete selected items?"), count: items.count + 1, bytes: bytes,
+            ownerIDs: Set([app.bundleIdentifier].compactMap { $0 })
+        ) {
             DeleteReviewRow(title: Text(verbatim: app.name)) {
                 AppIcon(path: app.id, size: 28)
             } details: {
@@ -54,22 +57,20 @@ struct BatchUninstallResultSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if isPermanent {
-                Text("Uninstalled \(result.removed.count) apps")
-                    .font(.title3.bold())
+                WorkspaceSheetHeading(title: Text("Uninstalled \(result.removed.count) apps"), symbol: "app.badge")
             } else {
-                Text("Removed \(result.removed.count) apps")
-                    .font(.title3.bold())
+                WorkspaceSheetHeading(title: Text("Removed \(result.removed.count) apps"), symbol: "app.badge")
             }
             if result.summary.removedPermanentlyCount > 0 {
                 Text(
-                    "\(result.summary.removedPermanentlyCount) items were deleted for good, freeing about \(result.summary.freedBytes.formatted(.byteCount(style: .file)))."
+                    "\(result.summary.removedPermanentlyCount) items were deleted for good, freeing about \(result.summary.permanentlyRemovedBytes.formatted(.byteCount(style: .file)))."
                 )
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             }
             if result.summary.movedToTrashCount > 0 {
                 Text(
-                    "About \(result.summary.freedBytes.formatted(.byteCount(style: .file))) is now in the Trash. Empty the Trash to free that space; until then you can put items back."
+                    "About \(result.summary.trashedBytes.formatted(.byteCount(style: .file))) is now in the Trash. Empty the Trash to free that space; until then you can put items back."
                 )
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -172,7 +173,8 @@ struct ConfirmCompleteUninstallSheet: View {
         DeleteReviewSheet(
             title: defaultsOnly ? Text("Delete selected items?") : Text("Uninstall \(apps.count) apps completely?"),
             count: removable.reduce(0) { $0 + 1 + $1.items.count }, bytes: bytes,
-            identifier: defaultsOnly ? "applications.batch" : "applications.uninstall", enabled: !removable.isEmpty
+            identifier: defaultsOnly ? "applications.batch" : "applications.uninstall", enabled: !removable.isEmpty,
+            ownerIDs: Set(removable.compactMap { $0.app.bundleIdentifier })
         ) {
             if let plans {
                 ForEach(plans) { plan in
@@ -183,7 +185,22 @@ struct ConfirmCompleteUninstallSheet: View {
                         planRows(plan)
                     }
                     if let skip = plan.skip {
-                        Text(skip.explanation).font(.callout).foregroundStyle(.secondary).padding(.bottom, 8)
+                        HStack {
+                            Text(skip.explanation).font(.callout).foregroundStyle(.secondary)
+                            Spacer()
+                            if skip == .running {
+                                QuitForReview(bundleID: plan.app.bundleIdentifier, path: plan.app.id) {
+                                    let refreshed = await session.uninstallPlans(
+                                        for: [plan.app], defaultsOnly: defaultsOnly)
+                                    if let value = refreshed.first,
+                                        let index = plans.firstIndex(where: { $0.id == plan.id })
+                                    {
+                                        self.plans?[index] = value
+                                    }
+                                    await session.refreshAvailability()
+                                }
+                            }
+                        }.padding(.bottom, 8)
                     }
                 }
             } else {
@@ -301,11 +318,10 @@ struct HomebrewResultSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if result.terminationReason == .exited && result.exitStatus == 0 {
-                Text("Homebrew removed the app")
-                    .font(.title3.bold())
+                WorkspaceSheetHeading(title: Text("Homebrew removed the app"), symbol: "checkmark.circle")
             } else {
-                Text("Homebrew could not remove the app")
-                    .font(.title3.bold())
+                WorkspaceSheetHeading(
+                    title: Text("Homebrew could not remove the app"), symbol: "exclamationmark.triangle")
                 Text("Nothing else was changed. The output below explains what went wrong.")
                     .foregroundStyle(.secondary)
             }
@@ -335,25 +351,11 @@ struct HomebrewResultSheet: View {
 
 /// Shown when an uninstall was not started because the app became unavailable after review.
 struct NotUninstalledSheet: View {
-    @Environment(\.dismiss) private var dismiss
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Nothing was removed")
-                .font(.title3.bold())
-            Text("The app is open, or it changed after you reviewed it. Quit it and try again.")
-                .foregroundStyle(.secondary)
-            HStack {
-                Spacer()
-                Button {
-                    dismiss()
-                } label: {
-                    Text("Done")
-                }
-                .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(24)
-        .frame(width: 420)
+        WorkspaceDecision(
+            title: Text("Nothing was removed"),
+            message: Text("The app is open, or it changed after you reviewed it. Quit it and try again."),
+            symbol: "exclamationmark.triangle", informational: true, actionTitle: Text("Done")
+        ) {}
     }
 }

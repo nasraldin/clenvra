@@ -44,7 +44,7 @@ struct StorageView: View {
         // under the toolbar.
         .frame(maxHeight: .infinity, alignment: .top)
         .workspaceToolbar { toolbar }
-        .sheet(isPresented: $isConfirming) {
+        .workspaceSheet(isPresented: $isConfirming) {
             ConfirmCleanupSheet(paths: session.selection, bytes: session.selectedBytes, symbol: "folder.fill") { mode in
                 isConfirming = false
                 Task { feedback.cleanup(await session.moveSelectionToTrash(mode: mode)) }

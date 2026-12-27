@@ -67,7 +67,11 @@ struct DiskHealthView: View {
                 .disabled(loading).keyboardShortcut("r", modifiers: .command).help("Refresh")
             }
         }
+        .task { await DiskChanges.observe { revision += 1 } }
+
         .task(id: revision) {
+            // Coalesce initial enumeration and bursts of device and volume notifications.
+            do { try await Task.sleep(for: .milliseconds(200)) } catch { return }
             loading = true
             do {
                 let snapshot = try await DiskHealthInventory.read()
@@ -89,7 +93,7 @@ struct DiskHealthView: View {
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification)) { _ in
             revision += 1
         }
-        .sheet(isPresented: Binding(get: { selection != nil }, set: { if !$0 { selection = nil } })) {
+        .workspaceSheet(isPresented: Binding(get: { selection != nil }, set: { if !$0 { selection = nil } })) {
             if let disk = drives.first(where: { $0.id == selection }) {
                 HealthReport(disk: disk, checked: checked, loading: loading, height: min(700, paneHeight + 8)) {
                     revision += 1
@@ -106,7 +110,7 @@ struct DiskHealthView: View {
                     DriveIcon(disk: disk, size: 30)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: disk.model).fontWeight(.medium)
-                        Text(verbatim: disk.shortDescription).font(.caption).foregroundStyle(.secondary)
+                        Text(verbatim: disk.shortDescription).font(.caption).foregroundStyle(Color.supportingText)
                     }.lineLimit(1)
                 }.accessibilityIdentifier("drive." + disk.id)
             }
@@ -122,6 +126,7 @@ struct DiskHealthView: View {
             }.width(152)
         }
         .accessibilityIdentifier("diskHealth.drives")
+        .accessibilityLabel(Text("Disk Health"))
     }
 }
 
@@ -394,7 +399,12 @@ private struct HealthReport: View {
         .frame(width: 860, height: height)
         .workspaceStyle()
         .accessibilityElement(children: .contain).accessibilityIdentifier("diskHealth.report")
-        .alert("Couldn’t save the report", isPresented: $saveFailed) { Button("OK", role: .cancel) {} }
+        .workspaceSheet(isPresented: $saveFailed) {
+            WorkspaceDecision(
+                title: Text("Couldn’t save the report"), message: Text("Choose a writable folder and try again."),
+                symbol: "exclamationmark.triangle", informational: true, actionTitle: Text("OK")
+            ) {}
+        }
     }
 
     private func metric<Content: View>(

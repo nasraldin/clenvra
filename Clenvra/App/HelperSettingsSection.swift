@@ -54,6 +54,9 @@ struct HelperSettingsSection: View {
             .foregroundStyle(.secondary)
         }
         .task { await refresh() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            Task { await refresh() }
+        }
     }
 
     @ViewBuilder private var actions: some View {
@@ -98,14 +101,29 @@ struct HelperSettingsSection: View {
         switch status {
         case .enabled: "Helper is installed"
         case .requiresApproval: "Helper is waiting for your approval"
-        case .notFound: "Helper is missing from this copy of Clenvra"
+        case .notFound:
+            if let contents = Bundle.main.executableURL?.deletingLastPathComponent(),
+                FileManager.default.isExecutableFile(atPath: contents.appendingPathComponent("ClenvraHelper").path),
+                FileManager.default.fileExists(
+                    atPath: Bundle.main.bundleURL
+                        .appendingPathComponent("Contents/Library/LaunchDaemons/" + HelperIdentity.daemonPlistName).path
+                )
+            {
+                "Helper is not installed"
+            } else {
+                "Helper is missing from this copy of Clenvra"
+            }
         default: "Helper is not installed"
         }
     }
 
     private func refresh() async {
         status = service.status
-        if status == .enabled { await checkConnection() }
+        if status == .enabled {
+            await checkConnection()
+            return
+        }
+        connection = .unknown
         await onChange()
     }
 

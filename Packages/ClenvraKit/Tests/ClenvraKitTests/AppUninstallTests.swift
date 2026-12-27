@@ -108,6 +108,32 @@ struct AppUninstallTests {
         try FileManager.default.contentsOfDirectory(atPath: fixture.path(".Trash")).isEmpty
     }
 
+    @Test("Replacing a reviewed bundle blocks the Homebrew command before it runs")
+    func replacementBlocksBrewZap() async throws {
+        let app = try fixture.app("org.mozilla.firefox", name: "Firefox")
+        try fixture.file("Library/Caches/org.mozilla.firefox/blob")
+        try fixture.file("Library/Preferences/org.mozilla.firefox.plist")
+        let runner = FakeCommandRunner()
+        runner.stub(
+            brew, ["info", "--json=v2", "--installed", "--cask"],
+            stdout: """
+                {"casks": [{"token": "firefox", "artifacts": [{"app": ["Firefox.app"], "target": "\(app.id)"}]}]}
+                """)
+        runner.stub(brew, ["uninstall", "--cask", "--zap", "firefox"], stdout: "==> Uninstalling Cask firefox\n")
+        let session = session(homebrew: .init(brew: brew, runner: runner, caskroom: fixture.home + "/Caskroom"))
+        await session.load()
+
+        let plans = await session.uninstallPlans(for: [app])
+        #expect(plans.first?.source == .homebrewCask(token: "firefox"))
+
+        try FileManager.default.moveItem(atPath: app.id, toPath: fixture.path("Old.app"))
+        _ = try fixture.app("org.mozilla.firefox", name: "Firefox")
+        let result = await session.uninstall([app], backup: nil, reviewed: plans, mode: .irreversible)
+        #expect(result.skipped.map(\.reason) == [.changed])
+        #expect(!runner.commands.contains { $0.arguments.first == "uninstall" })
+        #expect(FileManager.default.fileExists(atPath: app.id))
+    }
+
     @Test("Trash never invokes Homebrew uninstall or zap")
     func trashSkipsBrewZap() async throws {
         let app = try fixture.app("org.mozilla.firefox", name: "Firefox")

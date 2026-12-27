@@ -23,13 +23,14 @@ struct StorageBrowserView: View {
             Divider()
             VSplitView {
                 table
-                    .frame(minHeight: 200)
+                    .frame(minHeight: 104, idealHeight: 200)
                     .pageState(isShown: !session.children.isEmpty && rows.isEmpty) {
                         EmptySearchPage(query: query)
                     }
                 map
-                    .frame(minHeight: 160, idealHeight: 240)
+                    .frame(minHeight: 90, idealHeight: 240)
             }
+            .accessibilityLabel(Text("Space map"))
             .pageState(isShown: session.phase == .ready && session.children.isEmpty) {
                 ContentUnavailableView {
                     Label {
@@ -114,7 +115,7 @@ struct StorageBrowserView: View {
                 if let aggregate = session.currentAggregate {
                     Text(verbatim: "·").foregroundStyle(.tertiary).accessibilityHidden(true)
                     SizeText(bytes: aggregate.allocated)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.supportingText)
                 }
             }
             .workspaceBar()
@@ -156,21 +157,21 @@ struct StorageBrowserView: View {
             .width(170)
             TableColumn("Frees ≈") { item in
                 SizeText(bytes: item.reclaimableSize)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.supportingText)
             }
             .width(90)
             TableColumn("Items") { item in
                 if item.kind == .directory {
                     Text("\(item.fileCount) files")
                         .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.supportingText)
                 }
             }
             .width(90)
             TableColumn("Modified") { item in
                 if let date = item.modificationDate {
                     Text(date, format: .dateTime.year().month().day())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.supportingText)
                 }
             }
             .width(110)

@@ -8,7 +8,8 @@ import XCTest
 /// checks the files on disk afterwards.
 final class GapFeaturesE2EUITests: XCTestCase {
     override func setUpWithError() throws {
-        try XCTSkipIf(ProcessInfo.processInfo.environment["CLENVRA_E2E"] == nil, "End-to-end tests are opt-in")
+        let env = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(env["CLENVRA_VM"] == "1" && env["CLENVRA_E2E"] == "1", "Disposable guest only")
         continueAfterFailure = false
     }
 
@@ -52,8 +53,15 @@ final class GapFeaturesE2EUITests: XCTestCase {
         scanAndWait(in: app)
         let checkbox = app.checkBoxes["Include old-file.bin"].firstMatch
         XCTAssertTrue(checkbox.waitForExistence(timeout: 60), "The other drive's Trash was not listed")
-        // Never preselected (it cannot be undone). Other preselected VM caches go too; the VM is disposable.
+        // Clear suggested caches so only the seeded drive is affected.
         XCTAssertEqual(checkbox.value as? Int, 0, "A drive's Trash item was preselected")
+        app.descendants(matching: .any)["cleanup.presets"].firstMatch.click()
+        app.menuItems["Select None"].firstMatch.click()
+        app.buttons["page.search"].firstMatch.click()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("old-file.bin")
+        XCTAssertTrue(checkbox.wait(for: \.isHittable, toEqual: true, timeout: 10))
         checkbox.click()
         let dismiss = app.buttons["operation.dismiss"].firstMatch
         if dismiss.exists { dismiss.click() }
@@ -76,10 +84,10 @@ final class GapFeaturesE2EUITests: XCTestCase {
         let mark = app.checkBoxes["Select photo2-dark.jpg for removal"].firstMatch
         XCTAssertTrue(mark.waitForExistence(timeout: 10), "No checkbox for the dark test photo")
         // A scan selects suggestions by default. Start empty before choosing the single fixture.
-        let choose = app.toolbars.descendants(matching: .any)["Choose Photos"].firstMatch
+        let choose = app.descendants(matching: .any)["similarPhotos.presets"].firstMatch
         XCTAssertTrue(choose.waitForExistence(timeout: 5), "No photo selection menu")
         choose.click()
-        let clear = app.menuItems["Clear Selection"].firstMatch
+        let clear = app.menuItems["Select None"].firstMatch
         XCTAssertTrue(clear.waitForExistence(timeout: 5))
         clear.click()
         XCTAssertEqual(mark.value as? Int, 0)
@@ -102,24 +110,34 @@ final class GapFeaturesE2EUITests: XCTestCase {
         let scanning = app.descendants(matching: .any)["review.scanning"].firstMatch
         XCTAssertTrue(scanning.waitForNonExistence(timeout: 120))
         if expand.label == "Expand All" { expand.click() }
+        let runtime = ProcessInfo.processInfo.environment["CLENVRA_TEST_RUNTIME"] ?? "xrOS 27.0"
         let clean = app.buttons.matching(
             NSPredicate(
                 format:
-                    "identifier BEGINSWITH 'tools.clean.simulators.runtime.' AND value == 'xrOS 27.0 Simulator runtime'"
+                    "identifier BEGINSWITH 'tools.clean.simulators.runtime.' AND value == %@",
+                "\(runtime) Simulator runtime"
             )
         ).firstMatch
-        XCTAssertTrue(clean.waitForExistence(timeout: 120), "The xrOS runtime was not listed")
+        XCTAssertTrue(clean.waitForExistence(timeout: 120), "The \(runtime) runtime was not listed")
         clean.click()
         let run = app.buttons["Run"].firstMatch
         XCTAssertTrue(run.waitForExistence(timeout: 10), "No confirmation for the runtime")
         run.click()
         let details = app.buttons["operation.details"].firstMatch
         XCTAssertTrue(details.waitForExistence(timeout: 300), "No tool report")
+        XCTAssertTrue(details.wait(for: \.isHittable, toEqual: true, timeout: 5))
         details.click()
+        attachWindow(app)
         let done = app.buttons["Done"].firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 10), "The runtime removal did not finish")
         XCTAssertTrue(app.staticTexts["Finished"].exists, "simctl reported a failure")
         done.click()
+    }
+
+    @MainActor private func attachWindow(_ app: XCUIApplication) {
+        let shot = XCTAttachment(screenshot: app.windows.firstMatch.screenshot())
+        shot.lifetime = .keepAlways
+        add(shot)
     }
 
     @MainActor

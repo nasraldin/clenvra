@@ -106,7 +106,7 @@ struct OverviewScanList<Actions: View>: View {
                         .monospacedDigit().foregroundStyle(.secondary)
                 } else {
                     Text("Scans are read-only. Review results before removing anything.")
-                        .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+                        .font(.callout).foregroundStyle(.primary.opacity(0.82)).multilineTextAlignment(.trailing)
                 }
                 actions()
             }

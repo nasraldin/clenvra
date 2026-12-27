@@ -51,7 +51,7 @@ struct DuplicatesView: View {
             .detailsPanel(isPresented: $showsInspector) {
                 DuplicateInspector(session: session, highlighted: highlighted)
             }
-            .sheet(isPresented: $isConfirming) {
+            .workspaceSheet(isPresented: $isConfirming) {
                 ConfirmCleanupSheet(paths: session.marked, bytes: session.markedBytes, symbol: "doc.on.doc") { mode in
                     isConfirming = false
                     Task { feedback.cleanup(await session.moveMarkedToTrash(mode: mode)) }

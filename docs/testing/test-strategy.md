@@ -4,7 +4,7 @@ This is the target test matrix. See the [1.2 verification record](../STATUS.md#v
 
 ## 1. Rules
 
-- **Never against real user data.** All destructive tests run on fixtures under `FileManager.default.temporaryDirectory/ClenvraTests-<UUID>`, created and removed per test.
+- **Never against real user data.** Destructive package tests run on fixtures under `FileManager.default.temporaryDirectory/ClenvraTests-<UUID>`, created and removed per test.
 - The `DeletionExecutor` refuses to run in tests unless every plan item is under the fixture root. This is enforced in the test helper, not just by convention.
 - Any **live** cleanup on any of the owner's Macs needs explicit approval from the owner each time.
 - **OS matrix:** automated tests run on the current macOS. Before each release, a smoke pass runs on **macOS 26 and the latest macOS** in local Apple Silicon VMs (Virtualization framework, e.g. `tart`/UTM), on a standard (non-admin) user, and once with Full Disk Access denied.
@@ -49,3 +49,26 @@ let fx = try FixtureBuilder()
 `swift test` (kit) on every change; `xcodebuild test` (app + UI) before merging UI work; benchmarks on demand. Warnings are errors in ClenvraKit, including strict concurrency.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs format lint, the ClenvraKit tests and an ad-hoc-signed Release build on every push and pull request. UI tests are local only (`scripts/check.sh --ui`): they need a GUI session and Accessibility permission for the test runner. UI tests force the appearance with the debug-only launch argument `-ClenvraUITestAppearance light|dark` (`-AppleInterfaceStyle` in the argument domain does not override the system appearance). The accessibility audit fails on any issue not covered by the documented exclusions in `AccessibilityAuditUITests.swift`.
+
+## Running-app review regression
+
+Run `scripts/e2e-quit-review.sh` on a Mac with Xcode and UI testing enabled. This takes control of the desktop. The script builds and launches a uniquely named Cocoa fixture under the current user’s Applications folder and removes that fixture on exit. The test verifies its bundle ID and location before interacting with Clenvra.
+
+1. Scan Applications, find the fixture by name and open Uninstall.
+2. Check that Move to Trash is disabled while the fixture runs.
+3. Cancel the quit prompt and verify the fixture is still running.
+4. Confirm Quit and wait for the app to exit and the review to refresh.
+5. Cancel removal and check the bundle still exists.
+
+This check stops at the removal review. Run `scripts/check.sh` for filesystem tests of Trash, permanent deletion, backups, owner changes and replaced files. The Homebrew tests use a command double. Use a disposable VM for the live helper, recent lists, simulator and external drive scenarios.
+
+
+## Disposable guest checks
+
+Use a stopped, dedicated Tart base named `clenvra-ui` with Xcode and a logged-in test user. Each script creates a unique clone. The project share is read-only. Only the results directory is writable. Run these suites sequentially and archive `.build/ui-vm/Results.xcresult` before starting the next one.
+
+- `scripts/e2e-owner-cleanup.sh` seeds an isolated browser profile and Cocoa apps. It checks cancellation, history-only cleanup, refusal to quit and reset after quitting.
+- `scripts/e2e-gap-features.sh` attaches a test disk, seeds a leftover and photos, and removes the guest’s xrOS 27.0 simulator runtime. It needs ImageMagick to generate missing photo fixtures.
+- `scripts/e2e-recent-items.sh` clears recent lists and checks the original documents and Finder after cleanup.
+
+See the [cleanup audit](cleanup-audit.md) for the checks actually run, including one-off guest fixtures and remaining gaps.

@@ -49,36 +49,21 @@ struct PermissionsView: View {
             // Reading the privacy database changes nothing, like the Startup Items page.
             .task { if session.phase == .idle { await session.load() } }
             .task(id: session.grants) { resolveClients() }
-            .confirmationDialog(
-                revoking.count == 1 ? Text("Revoke this permission?") : Text("Revoke \(revoking.count) permissions?"),
-                isPresented: Binding(get: { !revoking.isEmpty }, set: { if !$0 { revoking = [] } }),
-                presenting: revoking
-            ) { grants in
-                Button(role: .destructive) {
-                    revoke(grants)
-                } label: {
-                    Text("Revoke")
-                }
-            } message: { grants in
-                revokeMessage(grants)
+            .workspaceSheet(isPresented: Binding(get: { !revoking.isEmpty }, set: { if !$0 { revoking = [] } })) {
+                let grants = revoking
+                WorkspaceDecision(
+                    title: grants.count == 1
+                        ? Text("Revoke this permission?") : Text("Revoke \(grants.count) permissions?"),
+                    message: revokeMessage(grants), symbol: "hand.raised", destructive: true,
+                    identifier: "permissions.revoke", actionTitle: Text("Revoke")
+                ) { revoke(grants) }
             }
-            .alert(
-                Text("This permission cannot be revoked here"),
-                isPresented: Binding(get: { notRevocable != nil }, set: { if !$0 { notRevocable = nil } }),
-                presenting: notRevocable
-            ) { grant in
-                Button {
-                    NSWorkspace.shared.open(PermissionService.settingsURL(grant.service))
-                } label: {
-                    Text("Open Privacy Settings")
-                }
-                Button(role: .cancel) {
-                    notRevocable = nil
-                } label: {
-                    Text("OK")
-                }
-            } message: { _ in
-                Text("Programs listed by path, not as an app, can only be changed in System Settings.")
+            .workspaceSheet(item: $notRevocable) { grant in
+                WorkspaceDecision(
+                    title: Text("This permission cannot be revoked here"),
+                    message: Text("Programs listed by path, not as an app, can only be changed in System Settings."),
+                    symbol: "lock", actionTitle: Text("Open Privacy Settings")
+                ) { NSWorkspace.shared.open(PermissionService.settingsURL(grant.service)) }
             }
     }
 
@@ -219,10 +204,10 @@ struct PermissionsView: View {
             TableColumn(Text("Since")) { row in
                 if let date = row.grant?.lastModified {
                     Text(date, format: .dateTime.year().month().day())
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.supportingText)
                 } else if row.grant == nil {
-                    Text("\(row.count) apps")
-                        .foregroundStyle(.secondary)
+                    Text(row.count == 1 ? LocalizedStringKey("1 app") : LocalizedStringKey("\(row.count) apps"))
+                        .foregroundStyle(Color.supportingText)
                 }
             }
             .width(130)

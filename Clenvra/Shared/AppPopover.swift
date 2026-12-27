@@ -38,6 +38,8 @@ struct AppPopover<Content: View>: View {
         .padding(16)
         .frame(width: 560)
         .background(Color(nsColor: .windowBackgroundColor))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
     }
 }
 

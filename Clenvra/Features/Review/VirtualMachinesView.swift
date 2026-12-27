@@ -199,6 +199,7 @@ struct VirtualMachinesView: View {
                     }
                 } description: {
                     Text("No machines found in accessible locations. Choose a folder containing virtual machines.")
+                        .foregroundStyle(Color.supportingText)
                 }
                 .accessibilityIdentifier("virtualMachines.empty")
             } else if session.phase == .ready {
@@ -269,19 +270,14 @@ struct VirtualMachinesView: View {
                 ) { review = Review(machines: selected) }
             }
         }
-        .alert(
-            "Stop virtual machine?",
-            isPresented: Binding(
-                get: { stopping != nil }, set: { if !$0 { stopping = nil } }), presenting: stopping
-        ) { machine in
-            Button("Cancel", role: .cancel) {}
-            Button("Stop", role: .destructive) {
-                session.stop(machine, home: home, feedback: feedback)
-            }
-        } message: { machine in
-            Text("Save your work in \(machine.name) before asking \(machine.provider) to shut it down.")
+        .workspaceSheet(item: $stopping) { machine in
+            WorkspaceDecision(
+                title: Text("Stop virtual machine?"),
+                message: Text("Save your work in \(machine.name) before asking \(machine.provider) to shut it down."),
+                symbol: "desktopcomputer", identifier: "virtualMachines.stop", actionTitle: Text("Stop")
+            ) { session.stop(machine, home: home, feedback: feedback) }
         }
-        .sheet(item: $review) { batch in
+        .workspaceSheet(item: $review) { batch in
             DeleteReviewSheet(
                 title: Text("Delete virtual machines?"), count: batch.machines.count,
                 identifier: "virtualMachines", allowsTrash: false

@@ -67,11 +67,11 @@ struct SearchFolderOptions: View {
             } else {
                 Text("Hidden files, apps and photo libraries are not searched.")
             }
-        }.foregroundStyle(.secondary)
+        }.foregroundStyle(Color.supportingText)
     }
 
     private var emptyMessage: some View {
-        Text("Add at least one folder to search.").foregroundStyle(.secondary)
+        Text("Add at least one folder to search.").foregroundStyle(Color.supportingText)
     }
 
     private func folder(_ root: String) -> some View {
@@ -83,7 +83,7 @@ struct SearchFolderOptions: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: URL(filePath: root).lastPathComponent)
                     .font(.headline).lineLimit(1).truncationMode(.middle)
-                PathText(path: root).font(.callout).foregroundStyle(.secondary)
+                PathText(path: root)
             }
 
             Spacer()
@@ -143,7 +143,7 @@ struct FolderSearchStart<Options: View>: View {
                 options()
                 Divider()
                 HStack(spacing: WorkspaceLayout.gap) {
-                    Text(explanation).foregroundStyle(.secondary)
+                    Text(explanation).foregroundStyle(Color.supportingText)
                     Spacer()
                     Button(action: start) { Text(buttonTitle) }
                         .buttonStyle(.borderedProminent)

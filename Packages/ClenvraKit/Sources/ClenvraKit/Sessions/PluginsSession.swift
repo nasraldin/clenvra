@@ -146,6 +146,7 @@ public final class PluginsSession {
         let app = Self.normalized(appPath)
         refreshRunningApps()
         guard Self.isQuittable(app), runningApps.contains(app) else { return false }
+        guard !force || failedPoliteQuits.contains(app) else { return false }
         let accepted = apps.quit(app, force)
         if !force, !accepted { failedPoliteQuits.insert(app) }
         if accepted { failedPoliteQuits.remove(app) }

@@ -79,7 +79,7 @@ struct AppDetailView: View {
                 }
             }
         }
-        .sheet(isPresented: $isConfirmingHomebrew) {
+        .workspaceSheet(isPresented: $isConfirmingHomebrew) {
             if let command = session.homebrewCommand, let detail = session.detail {
                 ConfirmHomebrewSheet(appName: detail.app.name, command: command) {
                     isConfirmingHomebrew = false
@@ -97,7 +97,7 @@ struct AppDetailView: View {
                 }
             }
         }
-        .sheet(item: $resettingApp) { app in
+        .workspaceSheet(item: $resettingApp) { app in
             ResetAppSheet(session: session, app: app) { items, mode in
                 resettingApp = nil
                 Task {
@@ -109,7 +109,7 @@ struct AppDetailView: View {
                 }
             }
         }
-        .sheet(item: $shownResult) { shown in
+        .workspaceSheet(item: $shownResult) { shown in
             if let summary = shown.summary {
                 CleanupResultSheet(summary: summary, isPreview: shown.isPreview)
             } else {
@@ -154,10 +154,10 @@ struct AppDetailView: View {
                 FileActionsMenu(paths: [path])
             }
         } label: {
-            ToolbarLabel(title: "More", symbol: "ellipsis", iconOnly: true)
+            Label("More actions", systemImage: "ellipsis.circle").labelStyle(.iconOnly)
         }
-        .buttonStyle(.plain)
-        .menuStyle(.button)
+        .menuStyle(.borderlessButton)
+        .fixedSize()
         .accessibilityIdentifier("applications.more")
         .menuIndicator(.hidden)
         .help(Text("More actions"))
@@ -262,10 +262,8 @@ private struct AvailabilityNotice: View {
             HStack {
                 notice("app.badge.clock", "Quit \(detail.app.name) to uninstall it.")
                 Spacer()
-                Button {
-                    Task { await session.quitSelectedApp() }
-                } label: {
-                    Text("Quit \(detail.app.name)")
+                QuitForReview(bundleID: detail.app.bundleIdentifier, path: detail.app.id) {
+                    await session.refreshAvailability()
                 }
             }
         }
@@ -368,7 +366,9 @@ struct OwnedItemRow: View {
                 if item.containsProtectedItem {
                     warning("lock", "Contains protected files, such as keys, so it can't be removed.")
                 }
-                if item.handling == .revealOnly {
+                if item.handling == .revealOnly && isSelectable {
+                    warning("lock.shield", "Needs your administrator password")
+                } else if item.handling == .revealOnly {
                     warning("lock.shield", "Outside your home folder. Needs an administrator, so it is only shown.")
                 }
             }

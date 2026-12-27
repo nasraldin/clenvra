@@ -103,7 +103,7 @@ struct ClutterView: View {
             .workspaceBar()
             if source == .screenshots, let folder = session.screenshotsPath {
                 HStack {
-                    Text("Screenshots folder:").foregroundStyle(.secondary)
+                    Text("Screenshots folder:").foregroundStyle(Color.supportingText)
                     PathText(path: folder)
                     Spacer()
                 }
@@ -179,9 +179,9 @@ struct ClutterView: View {
                 }
             } description: {
                 if source == .downloads {
-                    Text("Downloads is empty.")
+                    Text("Downloads is empty.").foregroundStyle(Color.supportingText)
                 } else {
-                    Text("There are no screenshots or screen recordings.")
+                    Text("There are no screenshots or screen recordings.").foregroundStyle(Color.supportingText)
                 }
             }
         }
