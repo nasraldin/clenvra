@@ -38,7 +38,7 @@ xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportPath "$EXPORT" \
   -exportOptionsPlist "$OUT/ExportOptions.plist" -allowProvisioningUpdates -quiet
 
 APP="$EXPORT/Clenvra.app"
-VERSION=$(/usr/libexec/PlistBuddy -c "Print CFBundleShortVersionString" "$APP/Contents/Info.plist")
+VERSION=$(plutil -extract CFBundleShortVersionString raw -o - "$APP/Contents/Info.plist")
 DMG="$OUT/Clenvra-$VERSION.dmg"
 
 echo "▸ Verify app signature"
@@ -83,4 +83,6 @@ echo "▸ Gatekeeper check"
 xcrun stapler validate "$DMG"
 spctl --assess --type open --context context:primary-signature --verbose=2 "$DMG"
 
+codesign --verify --strict "$DMG"
+(cd "$OUT" && shasum -a 256 "Clenvra-$VERSION.dmg" > SHA256SUMS)
 echo "✔ $DMG"

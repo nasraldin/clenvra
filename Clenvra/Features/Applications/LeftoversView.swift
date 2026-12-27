@@ -6,6 +6,8 @@ import SwiftUI
 /// groups with a checkbox per item and per group, details and evidence in the inspector, and one Move to Trash action.
 /// Nothing here is ever selected automatically.
 struct LeftoversView: View {
+    @Environment(\.narrowTable) private var narrowTable
+    @Environment(OperationFeedback.self) private var feedback
     let session: AppsSession
 
     @State private var highlighted: Set<LeftoverRow.ID> = []
@@ -22,23 +24,29 @@ struct LeftoversView: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !session.leftovers.isEmpty {
-                    SelectionStatusBar(
-                        count: session.leftoverSelection.count, bytes: session.leftoverSelectedBytes,
-                        working: session.isWorking ? "Moving to the Trash…" : nil, scanned: scanned)
+            .workspaceFooter {
+                if !session.isScanningLeftovers && !session.leftovers.isEmpty {
+                    TableSelectionFooter(
+                        page: "leftovers", selected: session.leftoverSelection,
+                        eligible: Set(visibleGroups.flatMap(\.items).filter(session.isSelectable).map(\.path)),
+                        bytes: session.leftoverSelectedBytes, busy: isBusy, scanned: scanned,
+                        update: { ids in
+                            for id in session.leftoverSelection.symmetricDifference(ids) { session.toggleLeftover(id) }
+                        }, review: { isConfirming = true })
                 }
             }
             .pageSearch(text: $searchText, prompt: "Search by Name or Location", section: .leftovers)
-            .toolbar { toolbar }
-            .detailsPanel(isPresented: $showsInspector, width: 280) {
+            .workspaceToolbar { toolbar }
+            .detailsPanel(isPresented: $showsInspector) {
                 inspector
             }
             .sheet(isPresented: $isConfirming) {
-                ConfirmCleanupSheet(count: session.leftoverSelection.count, bytes: session.leftoverSelectedBytes) {
+                ConfirmCleanupSheet(
+                    paths: session.leftoverSelection, bytes: session.leftoverSelectedBytes, symbol: "shippingbox"
+                ) { mode in
                     isConfirming = false
                     Task {
-                        shownSummary = ShownLeftoverSummary(summary: await session.removeLeftovers(), isPreview: false)
+                        feedback.cleanup(await session.removeLeftovers(mode: mode))
                     }
                 }
             }
@@ -56,6 +64,7 @@ struct LeftoversView: View {
     private func scan() {
         Task {
             await session.scanLeftovers()
+            feedback.scan(.leftovers, count: session.leftovers.count)
             scanned = .now
         }
     }
@@ -66,7 +75,7 @@ struct LeftoversView: View {
         table
             .accessibilityIdentifier("review.results")
             .accessibilityLabel(Text(AppSection.leftovers.title))
-            .pageState(isShown: visibleGroups.isEmpty) { state }
+            .pageState(isShown: session.isScanningLeftovers || visibleGroups.isEmpty) { state }
     }
 
     @ViewBuilder private var state: some View {
@@ -80,10 +89,8 @@ struct LeftoversView: View {
             }
             .disabled(session.phase != .ready)
         } else if session.isScanningLeftovers {
-            ProgressView {
-                Text("Looking for leftovers…")
-            }
-            .accessibilityIdentifier("review.scanning")
+            ScanProgressPage("Looking for leftovers…", symbol: "shippingbox")
+                .accessibilityIdentifier("review.scanning")
         } else {
             Group {
                 if query.isEmpty {
@@ -91,13 +98,13 @@ struct LeftoversView: View {
                         Label {
                             Text("No leftovers found")
                         } icon: {
-                            Image(systemName: "checkmark.circle")
+                            PageSuccessMark()
                         }
                     } description: {
                         Text("No files from removed apps were found, or they were changed in the last 30 days.")
                     }
                 } else {
-                    ContentUnavailableView.search(text: query)
+                    EmptySearchPage(query: query)
                 }
             }
             .accessibilityElement(children: .contain)
@@ -107,10 +114,12 @@ struct LeftoversView: View {
     }
 
     private var table: some View {
-        Table(of: LeftoverRow.self, selection: $highlighted, sortOrder: $sortOrder) {
+        let data = WorkspaceRows(
+            visibleGroups, header: { LeftoverRow(group: $0) }, expanded: { expandedBinding($0.id) },
+            children: { $0.items.map(LeftoverRow.init(item:)).sorted(using: sortOrder) })
+        return WorkspaceTable(data, selection: $highlighted, sortOrder: $sortOrder) {
             TableColumn(Text("Name"), value: \.name) { row in
-                HStack(spacing: 6) {
-                    checkbox(for: row)
+                TableNameCell(name: row.title, expanded: data.expansion[row.id], check: { checkbox(for: row) }) {
                     if let item = row.item {
                         FileNameCell(name: item.name, path: item.path)
                     } else {
@@ -118,7 +127,7 @@ struct LeftoversView: View {
                     }
                 }
             }
-            .width(min: 220, ideal: 320)
+            .width(min: 146, ideal: 146)
 
             TableColumn(Text("Kind")) { row in
                 if let item = row.item {
@@ -129,30 +138,22 @@ struct LeftoversView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .width(min: 90, ideal: 130)
+            .width(narrowTable ? 90 : 130)
 
             TableColumn(Text("Size"), value: \.size) { row in
                 SizeText(bytes: row.size)
                     .fontWeight(row.item == nil ? .semibold : .regular)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .width(min: 70, ideal: 90)
+            .width(narrowTable ? 72 : 90)
 
-            TableColumn(Text("Modified"), value: \.modifiedSort) { row in
-                DateCell(date: row.modifiedSort)
-            }
-            .width(min: 90, ideal: 110)
-        } rows: {
-            ForEach(visibleGroups) { group in
-                DisclosureTableRow(LeftoverRow(group: group), isExpanded: expandedBinding(group.id)) {
-                    ForEach(group.items.map(LeftoverRow.init(item:)).sorted(using: sortOrder)) { row in
-                        TableRow(row)
-                    }
+            TableColumnForEach(narrowTable ? [] : [0], id: \.self) { _ in
+                TableColumn(Text("Modified"), value: \.modifiedSort) { row in
+                    DateCell(date: row.modifiedSort)
                 }
+                .width(narrowTable ? 90 : 110)
             }
         }
-        // Group rows already separate the list; grey stripes under short names fall below readable contrast.
-        .alternatingRowBackgrounds(.disabled)
         .contextMenu(forSelectionType: LeftoverRow.ID.self) { ids in
             let items = items(for: ids)
             FileActionsMenu(paths: items.map(\.path)) {
@@ -179,23 +180,10 @@ struct LeftoversView: View {
     }
 
     @ViewBuilder private func checkbox(for row: LeftoverRow) -> some View {
-        if let item = row.item {
-            Toggle(isOn: checkedBinding(item)) {
-                Text("Include \(item.name)")
-            }
-            .toggleStyle(.checkbox)
-            .labelsHidden()
-            .disabled(!session.isSelectable(item))
-        } else {
-            // Only the items of this group the search shows, and only those that can be removed.
-            let bindings = row.children.filter { session.isSelectable($0) }.map(checkedBinding)
-            Toggle(sources: bindings, isOn: \.self) {
-                Text("Include all \(row.title)")
-            }
-            .toggleStyle(.checkbox)
-            .labelsHidden()
-            .disabled(bindings.isEmpty)
-        }
+        let items = (row.item.map { [$0] } ?? row.children).filter(session.isSelectable)
+        TableCheck(
+            label: row.item.map { Text("Include \($0.name)") } ?? Text("Include all \(row.title)"),
+            checks: items.map(checkedBinding))
     }
 
     @ViewBuilder private var inspector: some View {
@@ -250,7 +238,7 @@ struct LeftoversView: View {
     // MARK: - Toolbar
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItemGroup {
+        WorkspaceToolbarGroup {
             Button {
                 scan()
             } label: {
@@ -282,13 +270,13 @@ struct LeftoversView: View {
 
         ToolbarSpacer(.fixed)
 
-        ToolbarItem {
+        WorkspaceToolbarItem {
             PrimaryActionButton(isDisabled: isBusy || session.leftoverSelection.isEmpty) {
                 isConfirming = true
             }
         }
 
-        ToolbarItem {
+        WorkspaceToolbarItem {
             InspectorToggle(isPresented: $showsInspector)
         }
     }

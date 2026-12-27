@@ -4,6 +4,7 @@ import SwiftUI
 /// The storage pages: Space Map, Large & Old Files and Downloads share one scan; Similar Photos has its own.
 /// Each is its own sidebar page.
 struct StorageView: View {
+    @Environment(OperationFeedback.self) private var feedback
     let session: StorageSession
     let similarPhotos: SimilarPhotosSession
     let page: StoragePage
@@ -12,7 +13,6 @@ struct StorageView: View {
 
     @State private var isConfirming = false
     @State private var isShowingSystemData = false
-    @State private var shownSummary: StorageShownSummary?
     private var showsSimilarPhotos: Bool { page == .similarPhotos }
 
     private var pageSection: AppSection {
@@ -30,11 +30,10 @@ struct StorageView: View {
             // The disks belong to Space Map; the cleanup pages show only their own results.
             if page == .browser {
                 VolumeBarsView(session: session)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 12)
+                    .padding(.bottom, WorkspaceLayout.gap)
                 Divider()
             }
-            if session.isPartial, page == .browser || page == .largeFiles {
+            if session.isPartial, !scanningStorage, page == .browser || page == .largeFiles {
                 partialNotice
                 Divider()
             }
@@ -44,20 +43,12 @@ struct StorageView: View {
         // Anchored to the top: if the page is ever taller than the window, it is cut at the bottom, never pushed up
         // under the toolbar.
         .frame(maxHeight: .infinity, alignment: .top)
-        .toolbar { toolbar }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !showsSimilarPhotos, page.list == .clutter ? session.hasLoadedClutter : session.snapshot != nil {
-                statusBar
-            }
-        }
+        .workspaceToolbar { toolbar }
         .sheet(isPresented: $isConfirming) {
-            ConfirmCleanupSheet(count: session.selectedCount, bytes: session.selectedBytes) {
+            ConfirmCleanupSheet(paths: session.selection, bytes: session.selectedBytes, symbol: "folder.fill") { mode in
                 isConfirming = false
-                Task { shownSummary = StorageShownSummary(summary: await session.moveSelectionToTrash()) }
+                Task { feedback.cleanup(await session.moveSelectionToTrash(mode: mode)) }
             }
-        }
-        .sheet(item: $shownSummary) { shown in
-            CleanupResultSheet(summary: shown.summary, isPreview: false)
         }
         .task {
             if let list = page.list {
@@ -69,6 +60,12 @@ struct StorageView: View {
             }
             await session.refreshVolumes()
         }
+    }
+
+    private func scanClutter() async {
+        await session.loadClutter()
+        let items = session.clutter.filter { $0.source == page.clutterSource }
+        feedback.scan(pageSection, count: items.count, bytes: items.reduce(0) { $0 + $1.item.allocatedSize })
     }
 
     // MARK: - Content
@@ -84,10 +81,13 @@ struct StorageView: View {
     @ViewBuilder private var scanContent: some View {
         switch page.list ?? .browser {
         case .clutter:
-            ClutterView(session: session, source: page.clutterSource ?? .downloads)
+            ClutterView(session: session, source: page.clutterSource ?? .downloads, review: { isConfirming = true })
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("review.results")
                 .accessibilityLabel(Text(pageSection.title))
+                .pageState(isShown: session.isLoadingClutter) {
+                    ScanProgressPage("Checking files…", symbol: "folder")
+                }
                 .pageState(isShown: !session.hasLoadedClutter && !session.isLoadingClutter) {
                     ScanPrompt(
                         section: pageSection,
@@ -95,23 +95,23 @@ struct StorageView: View {
                             ? "Find screenshots, screen recordings and other files that do not belong to the other tabs."
                             : "List the files in Downloads by kind, age and source, so you can remove what you no longer need."
                     ) {
-                        Task { await session.loadClutter() }
+                        Task { await scanClutter() }
                     }
                 }
         case .browser:
-            StorageBrowserView(session: session)
+            StorageBrowserView(session: session, review: { isConfirming = true })
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("review.results")
                 .accessibilityLabel(Text(pageSection.title))
                 .disabled(isBusy)
-                .pageState(isShown: session.snapshot == nil) { scanState }
+                .pageState(isShown: session.snapshot == nil || scanningStorage) { scanState }
         case .largeFiles:
-            LargeFilesView(session: session)
+            LargeFilesView(session: session, review: { isConfirming = true })
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("review.results")
                 .accessibilityLabel(Text(pageSection.title))
                 .disabled(isBusy)
-                .pageState(isShown: session.snapshot == nil) { scanState }
+                .pageState(isShown: session.snapshot == nil || scanningStorage) { scanState }
         }
     }
 
@@ -124,13 +124,13 @@ struct StorageView: View {
                 Label {
                     Text("Could not read this location")
                 } icon: {
-                    Image(systemName: "exclamationmark.triangle")
+                    EmptyPageIcon("exclamationmark.triangle", color: .orange)
                 }
             } description: {
                 Text("Check that the disk is connected and that Clenvra has Full Disk Access.")
             } actions: {
                 Button {
-                    Task { await session.scan() }
+                    Task { await feedback.scanStorage(session, section: pageSection) }
                 } label: {
                     Text("Try Again")
                 }
@@ -142,7 +142,7 @@ struct StorageView: View {
                     ? "Find the biggest files you have not opened in a long time."
                     : "See which folders use the most space, and open any folder to look inside."
             ) {
-                Task { await session.scan() }
+                Task { await feedback.scanStorage(session, section: pageSection) }
             }
         }
     }
@@ -158,14 +158,13 @@ struct StorageView: View {
             .font(.callout)
             Spacer()
             Button {
-                Task { await session.scan() }
+                Task { await feedback.scanStorage(session, section: pageSection) }
             } label: {
                 Text("Scan Again")
             }
             .disabled(isBusy)
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .workspaceBar()
     }
 
     // MARK: - Toolbar and status
@@ -176,17 +175,17 @@ struct StorageView: View {
 
     @ToolbarContentBuilder private var scanToolbar: some ToolbarContent {
         if page == .largeFiles {
-            ToolbarItem {
+            WorkspaceToolbarItem {
                 ScanTargetMenu(session: session)
             }
         }
 
         if page == .browser {
-            ToolbarItem {
+            WorkspaceToolbarItem {
                 Button {
                     isShowingSystemData.toggle()
                 } label: {
-                    ToolbarLabel(title: "What's in System Data", symbol: "questionmark.circle")
+                    ToolbarLabel(title: "What's in System Data", symbol: "info.circle")
                 }
                 .help(Text("What's in System Data"))
                 .accessibilityIdentifier("storage.systemDataButton")
@@ -199,16 +198,16 @@ struct StorageView: View {
             }
         }
 
-        ToolbarItemGroup {
+        WorkspaceToolbarGroup {
             ScanButton(
                 isScanning: { if case .scanning = session.phase { true } else { false } }(), title: "Rescan",
                 isDisabled: isBusy,
                 scan: {
                     Task {
                         if page.list == .clutter {
-                            await session.loadClutter()
+                            await scanClutter()
                         } else {
-                            await session.scan()
+                            await feedback.scanStorage(session, section: pageSection)
                         }
                     }
                 }, stop: { session.cancelScan() })
@@ -216,11 +215,16 @@ struct StorageView: View {
 
         ToolbarSpacer(.fixed)
 
-        ToolbarItem {
+        WorkspaceToolbarItem {
             PrimaryActionButton(isDisabled: isBusy || session.selection.isEmpty) {
                 isConfirming = true
             }
         }
+    }
+
+    private var scanningStorage: Bool {
+        if case .scanning = session.phase { return true }
+        return false
     }
 
     private var isBusy: Bool {
@@ -230,34 +234,6 @@ struct StorageView: View {
         }
     }
 
-    @ViewBuilder private var statusBar: some View {
-        HStack(spacing: 8) {
-            switch session.phase {
-            case .deleting:
-                ProgressView().controlSize(.small)
-                Text("Moving to the Trash…")
-            case .scanning(let progress) where session.snapshot != nil:
-                ProgressView().controlSize(.small)
-                if session.isStale {
-                    Text("Updating sizes after the cleanup…")
-                } else {
-                    Text("Scanning…")
-                }
-                if let progress {
-                    Text("\(progress.filesScanned) files")
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                }
-            default:
-                SelectionReadout(count: session.selectedCount, bytes: session.selectedBytes)
-            }
-            Spacer()
-        }
-        .font(.callout)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 8)
-        .statusBarBackground()
-    }
 }
 
 /// The storage pages: the scan's three lists, plus Similar Photos. Downloads (`clutter`) and Other (`otherClutter`)
@@ -284,39 +260,23 @@ enum StoragePage: Hashable {
     }
 }
 
-struct StorageShownSummary: Identifiable {
-    let id = UUID()
-    let summary: CleanupSummary
-}
-
 /// Indeterminate progress with live counters, the folder being read and a Stop button.
 private struct ScanProgressView: View {
     let progress: ScanProgress?
     let stop: () -> Void
 
     var body: some View {
-        VStack(spacing: 12) {
-            ProgressView()
-                .progressViewStyle(.linear)
-                .frame(maxWidth: 320)
+        ScanProgressPage(title: Text("Scanning storage…"), symbol: "internaldrive", stop: stop) {
             if let progress {
-                Text(
-                    "\(progress.filesScanned) files · \(progress.allocatedBytesSeen.formatted(.byteCount(style: .file))) found"
-                )
-                .monospacedDigit()
-                PathText(path: progress.currentDirectory)
-                    .frame(maxWidth: 420)
-            } else {
-                Text("Scanning…")
-                    .foregroundStyle(.secondary)
+                VStack(spacing: 6) {
+                    Text(
+                        "\(progress.filesScanned) files · \(progress.allocatedBytesSeen.formatted(.byteCount(style: .file))) found"
+                    )
+                    .font(.headline)
+                    PathText(path: progress.currentDirectory).frame(maxWidth: 420)
+                }
             }
-            Button(action: stop) {
-                Text("Stop Scan")
-            }
-            .keyboardShortcut(.cancelAction)
         }
-        .padding()
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityIdentifier("storage.scanning")
     }
 }
@@ -330,5 +290,21 @@ extension StorageView {
             home: environment.home, policy: environment.policy,
             deleter: environment.makeDeleter { ownership.state(of: $0) },
             screenshotsLocation: UserDefaults(suiteName: "com.apple.screencapture")?.string(forKey: "location"))
+    }
+}
+
+struct StorageSelectionFooter: View {
+    let session: StorageSession
+    let items: [StorageItem]
+    let review: () -> Void
+
+    var body: some View {
+        if session.list == .clutter ? session.hasLoadedClutter && !session.isLoadingClutter : session.snapshot != nil {
+            TableSelectionFooter(
+                page: "storage", selected: session.selection,
+                eligible: Set(items.filter(\.isSelectable).map(\.path)),
+                bytes: session.selectedBytes, busy: session.phase == .deleting,
+                update: session.setSelection, review: review)
+        }
     }
 }

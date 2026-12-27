@@ -33,7 +33,7 @@ final class AccessibilityAuditUITests: XCTestCase {
             let alerts = Self.systemAlertFrames()
             let lists = (app.tables.allElementsBoundByIndex + app.outlines.allElementsBoundByIndex).map(\.frame)
             // The trailing edge of the sidebar list: the content column starts right after it.
-            let sidebarEdge = app.outlines.containing(.any, identifier: "sidebar.overview").firstMatch.frame.maxX
+            let sidebarEdge = app.buttons["sidebar.overview"].firstMatch.frame.maxX
             var failed = false
             try app.performAccessibilityAudit { issue in
                 let context = AuditContext(

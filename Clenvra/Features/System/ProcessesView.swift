@@ -3,6 +3,8 @@ import SwiftUI
 
 /// The Processes page: the heaviest processes by CPU or memory, each with its app's icon, and a details panel.
 struct SystemProcessesView: View {
+    @Environment(\.narrowTable) private var narrowTable
+    @Environment(OperationFeedback.self) private var feedback
     let session: SystemSession
     /// Shows only the processes whose name matches (already trimmed); empty shows them all.
     let query: String
@@ -39,6 +41,10 @@ struct SystemProcessesView: View {
     private var selectedProcess: ProcessInfoItem? { processes.first { $0.id == selected } }
 
     /// Quit (or Force Quit after a polite quit failed) the given app, after confirmation.
+    private func reportQuit(_ sent: Bool, name: String) {
+        feedback.show(sent ? .success : .failure, sent ? "Quit request sent" : "Quit request failed", name)
+    }
+
     private func requestQuit(pid: pid_t, name: String, appBundlePath: String?) {
         guard ProcessInfoItem.isQuittableApp(bundlePath: appBundlePath) else { return }
         isForceQuit = session.failedPoliteQuits.contains(pid)
@@ -81,14 +87,13 @@ struct SystemProcessesView: View {
 
                 Spacer()
             }
-            .padding(.horizontal)
-            .padding(.vertical, 8)
+            .workspaceBar()
 
             Divider()
 
             table
         }
-        .detailsPanel(isPresented: $showsInspector, width: 300) {
+        .detailsPanel(isPresented: $showsInspector) {
             if let pid = selected {
                 ProcessInspector(
                     pid: pid,
@@ -102,23 +107,19 @@ struct SystemProcessesView: View {
             }
         }
         .pageSearch(text: searchText, prompt: "Search Processes", section: .processes)
-        .toolbar {
-            ToolbarItem {
+        .workspaceToolbar {
+            WorkspaceToolbarItem {
                 Button {
                     if let proc = selectedProcess { requestQuit(proc) }
                 } label: {
-                    Label {
-                        Text(
-                            selectedProcess.map { session.failedPoliteQuits.contains($0.id) } == true
-                                ? "Force Quit…" : "Quit…")
-                    } icon: {
-                        Image(systemName: "xmark.octagon")
-                    }
+                    ToolbarLabel(
+                        title: selectedProcess.map { session.failedPoliteQuits.contains($0.id) } == true
+                            ? "Force Quit…" : "Quit…", symbol: "xmark.octagon")
                 }
                 .help(Text("Quit the selected app (it is asked to save its work first)"))
                 .disabled(selectedProcess?.isQuittableApp != true)
             }
-            ToolbarItem {
+            WorkspaceToolbarItem {
                 InspectorToggle(isPresented: $showsInspector)
             }
         }
@@ -132,11 +133,11 @@ struct SystemProcessesView: View {
         ) { proc in
             if isForceQuit {
                 Button("Force Quit", role: .destructive) {
-                    Task { await session.forceQuit(processID: proc.id) }
+                    Task { reportQuit(await session.forceQuit(processID: proc.id), name: proc.name) }
                 }
             } else {
                 Button("Quit", role: .destructive) {
-                    Task { await session.quit(processID: proc.id) }
+                    Task { reportQuit(await session.quit(processID: proc.id), name: proc.name) }
                 }
             }
             Button("Cancel", role: .cancel) {
@@ -156,7 +157,7 @@ struct SystemProcessesView: View {
     }
 
     private var table: some View {
-        Table(processes, selection: $selected) {
+        WorkspaceTable(WorkspaceRows(processes), selection: $selected) {
             TableColumn("Process") { proc in
                 HStack(spacing: 8) {
                     Image(nsImage: icons.icon(appBundlePath: proc.appBundlePath, executablePath: proc.executablePath))
@@ -170,24 +171,26 @@ struct SystemProcessesView: View {
                     }
                 }
             }
-            .width(min: 200, ideal: 300)
+            .width(min: 140, ideal: 140)
 
             TableColumn("CPU") { proc in
                 Text(proc.cpuPercent / 100, format: .percent.precision(.fractionLength(1)))
                     .monospacedDigit()
             }
-            .width(ideal: 80)
+            .width(narrowTable ? 72 : 80)
 
             TableColumn("Memory") { proc in
                 SizeText(bytes: Int64(proc.memoryBytes))
             }
-            .width(ideal: 100)
+            .width(narrowTable ? 72 : 110)
 
-            TableColumn("Kind") { proc in
-                Text(Self.kindTitle(ProcessSampler.kind(of: proc.executablePath)))
-                    .foregroundStyle(.secondary)
+            TableColumnForEach(narrowTable ? [] : [0], id: \.self) { _ in
+                TableColumn("Kind") { proc in
+                    Text(Self.kindTitle(ProcessSampler.kind(of: proc.executablePath)))
+                        .foregroundStyle(.secondary)
+                }
+                .width(narrowTable ? 72 : 110)
             }
-            .width(ideal: 100)
         }
         .accessibilityLabel(Text("Processes"))
         .contextMenu(forSelectionType: ProcessInfoItem.ID.self) { ids in
@@ -208,17 +211,9 @@ struct SystemProcessesView: View {
         }
         .pageState(isShown: processes.isEmpty) {
             if sampled.isEmpty {
-                ContentUnavailableView {
-                    Label {
-                        Text("No heavy processes detected")
-                    } icon: {
-                        Image(systemName: "cpu")
-                    }
-                } description: {
-                    Text("Sampling active host processes…")
-                }
+                ScanProgressPage("Sampling active processes…", symbol: "cpu")
             } else {
-                ContentUnavailableView.search(text: query)
+                EmptySearchPage(query: query)
             }
         }
     }
@@ -283,7 +278,7 @@ private struct ProcessInspector: View {
                 Label {
                     Text("No Longer Running")
                 } icon: {
-                    Image(systemName: "xmark.circle")
+                    EmptyPageIcon("xmark.circle")
                 }
             } description: {
                 Text("This process has quit.")

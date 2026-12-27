@@ -5,6 +5,7 @@ import SwiftUI
 /// The space map: path bar, the current folder's children by size, and a treemap or sunburst of the same folder.
 struct StorageBrowserView: View {
     let session: StorageSession
+    let review: () -> Void
 
     @State private var previewURL: URL?
     @AppStorage("storage.mapStyle") private var mapStyle = StorageMapStyle.treemap
@@ -24,24 +25,25 @@ struct StorageBrowserView: View {
                 table
                     .frame(minHeight: 200)
                     .pageState(isShown: !session.children.isEmpty && rows.isEmpty) {
-                        ContentUnavailableView.search(text: query)
+                        EmptySearchPage(query: query)
                     }
                 map
                     .frame(minHeight: 160, idealHeight: 240)
             }
-            .pageState(isShown: session.children.isEmpty) {
+            .pageState(isShown: session.phase == .ready && session.children.isEmpty) {
                 ContentUnavailableView {
                     Label {
                         Text("This folder is empty")
                     } icon: {
-                        Image(systemName: "folder")
+                        EmptyPageIcon("folder")
                     }
                 }
             }
         }
+        .workspaceFooter { StorageSelectionFooter(session: session, items: rows, review: review) }
         .pageSearch(text: $searchText, prompt: "Search This Folder", section: .storage)
-        .toolbar {
-            ToolbarItem(placement: .navigation) {
+        .workspaceToolbar {
+            WorkspaceToolbarItem(placement: .navigation) {
                 Button {
                     Task { await session.goUp() }
                 } label: {
@@ -115,46 +117,48 @@ struct StorageBrowserView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 6)
+            .workspaceBar()
         }
         .accessibilityIdentifier("storage.pathBar")
     }
 
     private var table: some View {
         let largest = max(session.children.first?.allocatedSize ?? 1, 1)
-        return Table(rows, selection: selectionBinding) {
+        return WorkspaceTable(WorkspaceRows(rows), selection: selectionBinding) {
             // The checkbox and the row selection are one set: clicking rows works as before, a box adds or removes one.
-            TableColumn(Text(verbatim: "")) { item in
-                Toggle(isOn: checkedBinding(item)) {
-                    Text("Include \(item.name)")
-                }
-                .toggleStyle(.checkbox)
-                .labelsHidden()
-                .disabled(!item.isSelectable)
-            }
-            .width(22)
             TableColumn("Name") { item in
-                ItemNameCell(item: item, showsOpen: item.kind == .directory) {
-                    Task { await session.open(item.path) }
+                TableNameCell(
+                    name: Text(verbatim: item.name),
+                    check: {
+                        Toggle(isOn: checkedBinding(item)) {
+                            Text("Include \(item.name)")
+                        }
+                        .toggleStyle(.checkbox)
+                        .labelsHidden()
+                        .disabled(!item.isSelectable)
+                    }
+                ) {
+                    ItemNameCell(item: item, showsOpen: item.kind == .directory) {
+                        Task { await session.open(item.path) }
+                    }
                 }
             }
-            .width(min: 200, ideal: 320)
+            .width(min: 146, ideal: 146)
             TableColumn("Size") { item in
                 HStack(spacing: 8) {
                     ProgressView(value: Double(item.allocatedSize), total: Double(largest))
                         .progressViewStyle(.linear)
-                        .frame(width: 70)
+                        .frame(minWidth: 26, maxWidth: 70)
                         .accessibilityHidden(true)
                     SizeText(bytes: item.allocatedSize)
                 }
             }
-            .width(min: 140, ideal: 170)
+            .width(170)
             TableColumn("Frees ≈") { item in
                 SizeText(bytes: item.reclaimableSize)
                     .foregroundStyle(.secondary)
             }
-            .width(min: 70, ideal: 90)
+            .width(90)
             TableColumn("Items") { item in
                 if item.kind == .directory {
                     Text("\(item.fileCount) files")
@@ -162,14 +166,14 @@ struct StorageBrowserView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .width(min: 70, ideal: 90)
+            .width(90)
             TableColumn("Modified") { item in
                 if let date = item.modificationDate {
                     Text(date, format: .dateTime.year().month().day())
                         .foregroundStyle(.secondary)
                 }
             }
-            .width(min: 80, ideal: 110)
+            .width(110)
         }
         .contextMenu(forSelectionType: StorageItem.ID.self) { paths in
             ItemActionsMenu(paths: paths, previewURL: $previewURL)

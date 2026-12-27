@@ -32,6 +32,22 @@ final class SearchUITests: XCTestCase {
     }
 
     @MainActor
+    func testMemorySearchReturnsToOverview() {
+        let app = launchApp(language: "en")
+        defer { app.terminate() }
+        XCTAssertFalse(app.descendants(matching: .any)["sidebar.health"].exists)
+        searchButton(in: app).click()
+        let field = app.searchFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.typeText("memory pressure")
+        let result = app.descendants(matching: .any).matching(identifier: "overview.searchResult").firstMatch
+        XCTAssertTrue(result.waitForExistence(timeout: 5))
+        result.click()
+        XCTAssertTrue(result.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["overview.memoryUsage"].waitForExistence(timeout: 5))
+    }
+
+    @MainActor
     func testEscClearsThenCloses() {
         let app = launchApp(language: "en")
         defer { app.terminate() }

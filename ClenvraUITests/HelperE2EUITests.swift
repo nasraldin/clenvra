@@ -73,6 +73,7 @@ final class HelperE2EUITests: XCTestCase {
     @MainActor
     private func disableDaemon(in app: XCUIApplication) {
         open(section: "startup", in: app)
+        app.buttons["review.scan"].firstMatch.click()
         search("e2e", in: app)
         // Startup Items is a grouped list: the daemon's row is found by its name ("com.example.e2e.daemon").
         let row = app.staticTexts["Example E2e Daemon"].firstMatch
@@ -99,13 +100,14 @@ final class HelperE2EUITests: XCTestCase {
     @MainActor
     private func uninstallWriter(in app: XCUIApplication) {
         open(section: "applications", in: app)
+        app.buttons["review.scan"].firstMatch.click()
         search("Writer", in: app)
         let check = app.checkBoxes["Check Writer"].firstMatch
         XCTAssertTrue(check.waitForExistence(timeout: 30), "Writer is not listed")
         check.click()
         app.buttons["applications.uninstall"].firstMatch.click()
 
-        let confirm = app.buttons["Uninstall Permanently"].firstMatch
+        let confirm = app.buttons["applications.uninstall.delete"].firstMatch
         XCTAssertTrue(confirm.waitForExistence(timeout: 30), "No Uninstall confirmation")
         let backup = app.checkBoxes["Back up first"].firstMatch
         if backup.exists, (backup.value as? Int) == 1 { backup.click() }

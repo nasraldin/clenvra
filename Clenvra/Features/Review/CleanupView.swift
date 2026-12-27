@@ -5,27 +5,22 @@ import SwiftUI
 struct CleanupView: View {
     let environment: AppEnvironment
 
-    @State private var isShowingBrowserData = false
+    let openBrowserData: () -> Void
 
     var body: some View {
         RuleReviewView(
             section: .cleanup, session: environment.cleanupSession,
             introduction:
                 "Find caches, logs, crash reports, old installers and other files that apps recreate. Nothing is removed until you review it.",
-            exclude: { environment.exclude($0) }
+            exclude: environment.exclude
         ) {
             Divider()
             Button {
-                isShowingBrowserData = true
+                openBrowserData()
             } label: {
                 Text("Browser History & Cookies…")
             }
             .accessibilityIdentifier("cleanup.browserData")
-        }
-        .sheet(isPresented: $isShowingBrowserData) {
-            BrowserDataSheet(session: environment.browserDataSession) { [ownership = environment.ownership] in
-                ownership.state(of: $0)
-            }
         }
     }
 }

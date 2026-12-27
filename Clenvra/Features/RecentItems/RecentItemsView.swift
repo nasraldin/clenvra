@@ -5,6 +5,7 @@ import SwiftUI
 /// Recent Items: the Apple menu's lists and Finder's Recent Folders ("Mac"), or each app's File › Open Recent list
 /// ("Apps"), in collapsible groups with a checkbox per list. Nothing is chosen automatically.
 struct RecentItemsView: View {
+    @Environment(OperationFeedback.self) private var feedback
     enum Page { case mac, apps }
 
     let session: RecentItemsSession
@@ -14,7 +15,6 @@ struct RecentItemsView: View {
     @State private var searchText = ""
     private var query: String { AppSearch.normalized(searchText) }
     @State private var isConfirming = false
-    @State private var message: LocalizedStringResource?
     /// Bundle identifiers of the apps open now; their lists cannot be cleared.
     @State private var openApps: Set<String> = []
     // The page draws only its own state, copied from the session when a read or a clear finishes. Both tabs share
@@ -36,59 +36,78 @@ struct RecentItemsView: View {
     private var section: AppSection { page == .mac ? .recentItems : .appRecentItems }
 
     var body: some View {
-        table(visibleGroups)
-            .accessibilityIdentifier("review.results")
-            .accessibilityLabel(Text(section.title))
-            .pageState(isShown: visibleGroups.isEmpty) { state }
-            .pageSearch(text: $searchText, prompt: "Search Recent Items", section: section)
-            .toolbar { toolbar }
-            .confirmationDialog(confirmationTitle, isPresented: $isConfirming) {
-                Button(role: .destructive) {
-                    clear()
-                } label: {
-                    Text("Clear")
+        VStack(spacing: WorkspaceLayout.gap) {
+            if !allGroups.isEmpty {
+                SummaryStrip {
+                    SummaryMetric("Lists", "list.bullet", allGroups.count)
+                    SummaryMetric("Items", "doc.on.doc", allGroups.reduce(0) { $0 + $1.count })
+                    SummaryMetric("Selected", "checkmark.circle", checked.count)
                 }
-            } message: {
-                Text(confirmationMessage)
             }
-            .alert(
-                Text(section.title),
-                isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })
+            table(visibleGroups)
+                .accessibilityIdentifier("review.results")
+                .accessibilityLabel(Text(section.title))
+                .pageState(isShown: visibleGroups.isEmpty) { state }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .workspaceFooter {
+            if !allGroups.isEmpty {
+                let shown = Set(visibleGroups.compactMap { $0.list?.rawValue ?? $0.app })
+                TableSelectionFooter(
+                    page: section.rawValue, selected: clearable,
+                    eligible: shown.subtracting(page == .apps ? openApps : []), bytes: nil,
+                    busy: isWorking, actionTitle: "Clear…", symbol: "clock.badge.xmark", showsSize: false,
+                    update: { checked = $0 }, review: { isConfirming = true })
+            }
+        }
+        .pageSearch(text: $searchText, prompt: "Search Recent Items", section: section)
+        .workspaceToolbar { toolbar }
+        .sheet(isPresented: $isConfirming) {
+            let groups = allGroups.filter { clearable.contains($0.list?.rawValue ?? $0.app ?? "") }
+            DeleteReviewSheet(
+                title: confirmationTitle, count: groups.count, allowsTrash: page == .apps,
+                permanentTitle: page == .apps ? "Delete Permanently" : "Clear"
             ) {
-                Button {
-                    message = nil
-                } label: {
-                    Text("OK")
+                ForEach(groups) { group in
+                    if group.id != groups.first?.id { Divider() }
+                    DeleteReviewRow(title: Text(verbatim: group.title), count: group.count) {
+                        PopoverRow.icon("clock")
+                    } details: {
+                        ForEach(group.children) { row in
+                            Text(verbatim: row.title).font(.callout).lineLimit(1)
+                        }
+                    }
                 }
-            } message: {
-                if let message { Text(message) }
+            } options: {
+                Text(confirmationMessage).font(.callout).foregroundStyle(.secondary).fixedSize(
+                    horizontal: false, vertical: true)
+            } confirm: { mode in
+                isConfirming = false
+                clear(mode: mode)
             }
-            // Reading the lists is instant and changes nothing.
-            .task { await reload() }
-            .onReceive(
-                NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)
-            ) { _ in
-                refreshOpenApps()
-            }
-            .onReceive(
-                NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)
-            ) { _ in
-                refreshOpenApps()
-            }
+        }
+        // Reading the lists is instant and changes nothing.
+        .task { await reload() }
+        .onReceive(
+            NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didLaunchApplicationNotification)
+        ) { _ in
+            refreshOpenApps()
+        }
+        .onReceive(
+            NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didTerminateApplicationNotification)
+        ) { _ in
+            refreshOpenApps()
+        }
     }
 
     @ViewBuilder private var state: some View {
         if isLoading {
-            ProgressView {
-                Text("Reading recent items…")
-            }
+            ScanProgressPage("Reading recent items…", symbol: "clock")
         } else if !query.isEmpty {
-            ContentUnavailableView.search(text: query)
+            EmptySearchPage(query: query)
         } else {
             VStack(spacing: 10) {
-                Image(systemName: "checkmark.circle")
-                    .font(.largeTitle)
-                    .accessibilityHidden(true)
+                PageSuccessMark().padding(.bottom, 10)
                 Text("Nothing recent")
                     .font(.title2.bold())
                     .accessibilityAddTraits(.isHeader)
@@ -107,14 +126,18 @@ struct RecentItemsView: View {
     // MARK: - Table
 
     private func table(_ visibleGroups: [RecentRow]) -> some View {
-        Table(of: RecentRow.self, selection: $highlighted) {
+        let data = WorkspaceRows(
+            visibleGroups, header: { $0 }, expanded: { groups.binding($0.id) { visibleGroups.map(\.id) } },
+            children: { $0.children })
+        return WorkspaceTable(data, selection: $highlighted) {
             TableColumn(Text("Name")) { row in
-                HStack(spacing: 6) {
-                    checkbox(for: row)
+                TableNameCell(
+                    name: Text(verbatim: row.title), expanded: data.expansion[row.id], check: { checkbox(for: row) }
+                ) {
                     RecentNameCell(row: row)
                 }
             }
-            .width(min: 240, ideal: 360)
+            .width(min: 168, ideal: 168)
 
             TableColumn(Text("Items")) { row in
                 if row.isGroup {
@@ -137,17 +160,8 @@ struct RecentItemsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .width(min: 160, ideal: 320)
-        } rows: {
-            ForEach(visibleGroups) { group in
-                DisclosureTableRow(group, isExpanded: groups.binding(group.id) { visibleGroups.map(\.id) }) {
-                    ForEach(group.children) { row in
-                        TableRow(row)
-                    }
-                }
-            }
+            .width(210)
         }
-        .alternatingRowBackgrounds(.disabled)
         .contextMenu(forSelectionType: RecentRow.ID.self) { ids in
             contextMenu(for: ids)
         }
@@ -190,7 +204,7 @@ struct RecentItemsView: View {
     // MARK: - Toolbar
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItemGroup {
+        WorkspaceToolbarGroup {
             Button {
                 Task { await reload() }
             } label: {
@@ -206,7 +220,7 @@ struct RecentItemsView: View {
 
         ToolbarSpacer(.fixed)
 
-        ToolbarItem {
+        WorkspaceToolbarItem {
             PrimaryActionButton(
                 title: "Clear…", symbol: "clock.badge.xmark",
                 help: "Review and clear the selected lists (⌘⌫)",
@@ -233,7 +247,7 @@ struct RecentItemsView: View {
 
     private var confirmationMessage: LocalizedStringResource {
         if page == .apps {
-            return "The documents stay where they are; only the apps’ lists go to the Trash."
+            return "Only recent lists are removed. Your documents stay in place."
         }
         if clearable.contains(RecentList.finderFolders.rawValue) {
             if LiveRecentListStore.openFinderWindows() > 0 {
@@ -246,15 +260,18 @@ struct RecentItemsView: View {
         return "The documents and apps stay where they are; only the lists are emptied, as with Clear Menu."
     }
 
-    private func clear() {
+    private func clear(mode: DeletionMode) {
         let chosen = clearable
         highlighted = []
         isWorking = true
         Task {
+            let message: LocalizedStringResource
+            var status = OperationFeedback.Status.success
             if page == .mac {
                 for list in RecentList.allCases { session.setSelected(chosen.contains(list.rawValue), list: list) }
                 let includesFinder = chosen.contains(RecentList.finderFolders.rawValue)
                 let failed = await session.clearSelectedLists()
+                if !failed.isEmpty { status = failed.count == chosen.count ? .failure : .partial }
                 if failed.isEmpty, includesFinder, !session.names(in: .finderFolders).isEmpty {
                     message = "Cleared. Finder reopened its windows, so their folders are listed again."
                 } else if failed.isEmpty {
@@ -265,17 +282,22 @@ struct RecentItemsView: View {
                 }
             } else {
                 session.setSelectedApps(chosen)
-                let summary = await session.clearSelectedApps()
+                let summary = await session.clearSelectedApps(mode: mode)
                 let kept = summary.problems.count
                 if kept > 0 {
+                    status = summary.movedToTrashCount + summary.removedPermanentlyCount == 0 ? .failure : .partial
                     message = "\(kept) lists were kept, because their app is open or the list changed."
                 } else if !session.listServiceRestarted {
+                    status = .partial
                     message =
-                        "The lists are in the Trash, but macOS keeps a copy in memory: apps may show them until you log out and back in."
+                        "Apps may still show recent items until you log out and back in."
                 } else {
-                    message = "Cleared. The lists are in the Trash, so you can put them back."
+                    message =
+                        mode == .irreversible
+                        ? "The lists are empty now." : "Cleared. The lists are in the Trash, so you can put them back."
                 }
             }
+            feedback.show(status, section.title, String(localized: message))
             checked = []
             refreshOpenApps()
             rebuildRows()
@@ -407,7 +429,7 @@ private struct RecentNameCell: View {
                 if let app = row.app {
                     Image(nsImage: Self.icon(for: app))
                         .resizable()
-                        .frame(width: 16, height: 16)
+                        .frame(width: TableRowLayout.icon, height: TableRowLayout.icon)
                 } else if let list = row.list {
                     Image(systemName: list.symbol)
                 }

@@ -4,6 +4,7 @@ import SwiftUI
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
     case overview
     case cleanup
+    case browserData
     case developer
     case developerTools
     case virtualMachines
@@ -16,11 +17,11 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     case appRecentItems
     case storage
     case disks
+    case diskHealth
     case applications
     case leftovers
     case extensions
     case startup
-    case system
     case processes
     case security
     case permissions
@@ -29,41 +30,58 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
 
     var id: Self { self }
 
-    /// Overview and its activity history stay above the task groups.
-    enum Group: CaseIterable {
-        case summary, cleanUp, storage, applications, system, advanced
+    /// Activity lives in the Overview toolbar.
+    enum Group: String, CaseIterable {
+        case summary = "overview"
+        case cleanUp, files, storage, applications, system, advanced, about
 
-        var title: LocalizedStringResource? {
+        var title: LocalizedStringResource {
             switch self {
-            case .summary: nil
+            case .summary: "Overview"
+            case .files: "Files"
             case .cleanUp: "Clean Up"
             case .storage: "Storage"
             case .applications: "Applications"
             case .system: "System"
             case .advanced: "Developer Tools"
+            case .about: "About"
             }
         }
+
+        var symbol: String {
+            switch self {
+            case .summary: "house"
+            case .cleanUp: "sparkles"
+            case .files: "folder"
+            case .storage: "externaldrive"
+            case .applications: "square.grid.2x2"
+            case .system: "gearshape.2"
+            case .advanced: "hammer"
+            case .about: "info.circle"
+            }
+        }
+
+        var pages: [AppSection] { AppSection.allCases.filter { $0.group == self } }
     }
 
     var group: Group {
         switch self {
         case .overview, .activity: .summary
-        case .cleanup, .largeFiles, .downloads, .duplicates,
-            .similarPhotos,
-            .otherClutter, .recentItems, .appRecentItems:
-            .cleanUp
-        case .storage, .disks, .snapshots: .storage
+        case .cleanup, .browserData, .recentItems, .appRecentItems: .cleanUp
+        case .largeFiles, .downloads, .duplicates, .similarPhotos, .otherClutter: .files
+        case .storage, .disks, .diskHealth, .snapshots: .storage
         case .applications, .leftovers, .extensions, .startup: .applications
-        case .system, .processes, .security, .permissions: .system
+        case .processes, .security, .permissions: .system
         case .developer, .developerTools, .virtualMachines: .advanced
         }
     }
 
-    /// The page name: shown in the sidebar and as the window title.
+    /// Page name for tool tiles and window titles.
     var title: LocalizedStringResource {
         switch self {
         case .overview: "Overview"
         case .cleanup: "System Junk"
+        case .browserData: "Browser Cleanup"
         case .developer: "Developer Junk"
         case .developerTools: "Developer Tools"
         case .virtualMachines: "Virtual Machines"
@@ -76,11 +94,11 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .appRecentItems: "Recent Documents in Apps"
         case .storage: "Space Map"
         case .disks: "Mounted Disks"
+        case .diskHealth: "Disk Health"
         case .applications: "Applications"
         case .leftovers: "Leftovers"
         case .extensions: "Extensions"
         case .startup: "Startup Items"
-        case .system: "Health"
         case .processes: "Processes"
         case .security: "Security"
         case .permissions: "Permissions"
@@ -91,8 +109,9 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
 
     var symbol: String {
         switch self {
-        case .overview: "rectangle.3.group"
+        case .overview: "house"
         case .cleanup: "sparkles"
+        case .browserData: "globe"
         case .developer: "hammer"
         case .developerTools: "terminal"
         case .virtualMachines: "desktopcomputer"
@@ -105,11 +124,11 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         case .appRecentItems: "doc.text.magnifyingglass"
         case .storage: "chart.pie"
         case .disks: "externaldrive"
+        case .diskHealth: "waveform.path.ecg.rectangle"
         case .applications: "square.grid.2x2"
         case .leftovers: "tray.full"
         case .extensions: "puzzlepiece.extension"
         case .startup: "power.circle"
-        case .system: "waveform.path.ecg"
         case .processes: "cpu"
         case .security: "lock.shield"
         case .permissions: "hand.raised"
@@ -118,7 +137,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    /// Related pages use a single sidebar row and a labeled switcher.
+    /// Keep related tools a single click apart inside their workspaces.
     var siblings: [AppSection] {
         switch self {
         case .developer, .developerTools: [.developer, .developerTools]
@@ -129,12 +148,13 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    /// The page whose row stands for this page in the sidebar.
-    var sidebarEntry: AppSection { siblings[0] }
+    /// Stable identity shared by pages in one switcher.
+    var switcherRoot: AppSection { siblings[0] }
 
-    /// The sidebar row's name: the shared name for pages with siblings, otherwise the page name.
-    var sidebarTitle: LocalizedStringResource {
+    /// Short label for switchers and search.
+    var shortTitle: LocalizedStringResource {
         switch self {
+        case .browserData: "Browser"
         case .developer: "Developer"
         case .largeFiles: "Files"
         case .applications: "Installed"
@@ -142,14 +162,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         }
     }
 
-    var sidebarSymbol: String {
-        switch self {
-        case .largeFiles: "folder"
-        default: symbol
-        }
-    }
-
-    /// The short name in the page switcher (the sidebar row already names the group).
+    /// The short name in the page switcher.
     var switcherTitle: LocalizedStringResource {
         switch self {
         case .developer: "Junk"
@@ -176,4 +189,23 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
         default: nil
         }
     }
+}
+
+enum WorkspaceDestination: Equatable {
+    case page(AppSection)
+    case group(AppSection.Group)
+
+    var section: AppSection? {
+        if case .page(let page) = self { return page }
+        return nil
+    }
+
+    var group: AppSection.Group {
+        switch self {
+        case .page(let page): page.group
+        case .group(let group): group
+        }
+    }
+
+    var title: LocalizedStringResource { section?.title ?? group.title }
 }

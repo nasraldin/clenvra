@@ -230,27 +230,33 @@ extension FullDiskAccess {
 /// What a page shows before its first scan: what it looks for, and one Scan button. Pages never scan on their own
 /// (field issue F3); the person starts every scan.
 struct ScanPrompt: View {
+    @Environment(WorkspaceNavigation.self) private var navigation: WorkspaceNavigation?
+    @Environment(\.isEnabled) private var enabled
+    // Keep the launch screen mounted between consuming the request and the async session starting.
+    @State private var submitted = false
     let section: AppSection
     let description: LocalizedStringResource
     var buttonTitle: LocalizedStringResource = "Scan"
     let action: () -> Void
 
     var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: section.symbol)
-                .font(.system(size: 48, weight: .medium))
-                .foregroundStyle(Color.instrument)
-                .accessibilityHidden(true)
-            Text(section.title)
-                .font(.title.bold())
-                .accessibilityAddTraits(.isHeader)
-            Text(description)
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .lineSpacing(3)
-                .fixedSize(horizontal: false, vertical: true)
-                .frame(maxWidth: 390)
+        Group {
+            if submitted || navigation?.isScanRequested(section) == true {
+                ScanProgressPage("Preparing scan…", symbol: section.symbol)
+                    .onChange(of: enabled, initial: true) {
+                        if enabled, navigation?.takeScan(section) == true {
+                            submitted = true
+                            action()
+                        }
+                    }
+            } else {
+                prompt
+            }
+        }
+    }
+
+    private var prompt: some View {
+        WorkspacePrompt(symbol: section.symbol, title: section.title, description: description) {
             Button(action: action) {
                 Label {
                     Text(buttonTitle)
@@ -258,11 +264,39 @@ struct ScanPrompt: View {
                     Image(systemName: "viewfinder")
                 }.padding(.horizontal, 8)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
             .accessibilityIdentifier("review.scan")
         }
+    }
+}
+
+struct WorkspacePrompt<Action: View>: View {
+    let symbol: String
+    let title: LocalizedStringResource
+    let description: LocalizedStringResource
+    @ViewBuilder let action: () -> Action
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 18) {
+            Image(systemName: symbol)
+                .font(.system(size: 32, weight: .medium))
+                .foregroundStyle(Color.instrument)
+                .frame(width: 48, height: 48)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 8) {
+                Text(title).font(.title.bold()).accessibilityAddTraits(.isHeader)
+                Text(description).foregroundStyle(.secondary)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                action()
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.large)
+                    .padding(.top, 8)
+            }
+        }
         .padding(24)
+        .frame(maxWidth: 510, alignment: .leading)
+        .workspaceCard()
+        .padding(16)
     }
 }
 
@@ -293,7 +327,7 @@ private struct WorkspaceStyle: ViewModifier {
     func body(content: Content) -> some View {
         content
             .tint(Color.instrument)
-            .environment(\.defaultMinListRowHeight, 34)
+            .environment(\.defaultMinListRowHeight, WorkspaceLayout.row)
             .tableStyle(.inset(alternatesRowBackgrounds: false))
             .listStyle(.inset)
             .symbolRenderingMode(.hierarchical)

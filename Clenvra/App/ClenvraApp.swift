@@ -3,7 +3,7 @@ import SwiftUI
 
 @main
 struct ClenvraApp: App {
-    @State private var selection: AppSection? = .overview
+    @State private var destination: WorkspaceDestination = .page(.overview)
     @State private var environment = AppEnvironment()
     @AppStorage(PermissionsGuideView.seenKey) private var hasSeenPermissionsGuide = false
     /// Also tracked per launch: a launch argument can override the stored value.
@@ -11,7 +11,7 @@ struct ClenvraApp: App {
 
     var body: some Scene {
         WindowGroup(id: "main") {
-            MainWindow(selection: $selection, environment: environment)
+            MainWindow(destination: $destination, environment: environment)
                 // Room for the sidebar, a list and the details panel side by side.
                 .frame(minWidth: 1000, minHeight: 560)
                 .task { await environment.loadInstalledApps() }
@@ -33,21 +33,21 @@ struct ClenvraApp: App {
                 .preferredColorScheme(Self.forcedColorScheme)
                 .onAppear(perform: Self.placeOnMainDisplayForUITests)
         }
+        .windowToolbarStyle(.expanded)
         .defaultSize(width: 1100, height: 720)
-        // The window can't be made narrower than its content's minimum, so the sidebar, a list and the details
-        // panel always fit side by side (otherwise macOS 27 hides the sidebar while the panel opens).
+        // Keep enough room for the sidebar, a list and the details panel.
         .windowResizability(.contentMinSize)
         .commands {
             // View › Show/Hide Sidebar (⌃⌘S) and the toolbar items, as in every Mac app.
-            SidebarCommands()
+            WorkspaceSidebarCommands()
             ToolbarCommands()
             // Its own key: "Go" alone is also the Go language in Developer, which must not be translated.
             CommandMenu(Text("menu.go", comment: "Menu that switches between sections")) {
-                ForEach(AppSection.Group.allCases, id: \.self) { group in
+                ForEach(AppSection.Group.allCases.filter { !$0.pages.isEmpty }, id: \.self) { group in
                     Section {
-                        ForEach(AppSection.allCases.filter { $0.group == group }) { section in
+                        ForEach(group.pages) { section in
                             Button {
-                                selection = section
+                                destination = .page(section)
                             } label: {
                                 Text(section.title)
                             }

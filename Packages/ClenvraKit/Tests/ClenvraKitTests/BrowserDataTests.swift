@@ -39,8 +39,11 @@ struct BrowserDataTests {
             "Extensions", "Extension State", "Sync Data",
         ]
         for browser in Browser.allCases {
+            #expect(browser.cacheFolder?.hasPrefix("Library/Caches/") == true)
             let rows = BrowserDataCatalog.locations.filter { $0.browser == browser }
-            #expect(Set(rows.map(\.dataType)) == Set(BrowserDataType.allCases), "missing rows for \(browser)")
+            #expect(
+                Set(rows.map(\.dataType)) == Set(BrowserDataType.allCases),
+                "missing rows for \(browser)")
             for row in rows {
                 #expect(!row.warning.isEmpty)
                 #expect(!row.relativePaths.isEmpty)
@@ -89,6 +92,7 @@ struct BrowserDataTests {
         try fixture.file(root + "/Profile 7/Network/Cookies", bytes: 200)
         try fixture.file(root + "/Profile 7/Sessions/Session_1", bytes: 300)
         try fixture.file(root + "/Profile 7/Local Storage/leveldb/000003.log", bytes: 400)
+        try fixture.file(root + "/Profile 7/Code Cache/js/file", bytes: 40)
         try fixture.file(root + "/Profile 7/Login Data", bytes: 500)
         try fixture.file(root + "/Profile 7/Bookmarks", bytes: 500)
         try fixture.file(root + "/Profile 7/Preferences", bytes: 500)

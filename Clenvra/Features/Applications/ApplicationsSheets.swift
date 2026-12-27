@@ -1,149 +1,31 @@
 import ClenvraKit
 import SwiftUI
 
-/// Confirmation before moving an app and its files to the Trash.
 struct ConfirmUninstallSheet: View {
-    let appName: String
-    let count: Int
+    let app: InstalledApp
+    let items: [OwnedItem]
     let bytes: Int64
-    let hasRevealOnlyItems: Bool
-    let confirm: () -> Void
-
-    @Environment(\.dismiss) private var dismiss
+    let confirm: (DeletionMode) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Label {
-                Text("Move \(appName) to the Trash?")
-                    .font(.title3.bold())
-            } icon: {
-                Image(systemName: "trash")
-                    .foregroundStyle(.secondary)
-            }
-            Text("The app and \(count - 1) of its items will be moved to the Trash.")
-            Text("This frees about \(bytes.formatted(.byteCount(style: .file))).")
-            if hasRevealOnlyItems {
-                Text("Files outside your home folder are not removed.")
-                    .foregroundStyle(.secondary)
-            }
-            Text("Every item is checked again just before it is moved. You can put items back from Activity.")
-                .foregroundStyle(.secondary)
-            HStack {
-                Spacer()
-                Button(role: .cancel) {
-                    dismiss()
-                } label: {
-                    Text("Cancel")
-                }
-                .keyboardShortcut(.cancelAction)
-                Button(role: .destructive, action: confirm) {
-                    Text("Move to Trash")
-                }
-                .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(24)
-        .frame(width: 460)
-    }
-}
-
-/// Confirmation before removing every checked app: lists exactly the apps that will be removed, including ones the
-/// current search or filter hides, with the backup choice.
-struct ConfirmBatchUninstallSheet: View {
-    let session: AppsSession
-    let backupFolder: URL
-    @Binding var backsUp: Bool
-    let confirm: () -> Void
-
-    @Environment(\.dismiss) private var dismiss
-
-    private var apps: [InstalledApp] { session.checkedApps }
-
-    private var knownBytes: Int64 { apps.compactMap { session.size(of: $0) }.reduce(0, +) }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Label {
-                Text("Move \(apps.count) apps to the Trash?")
-                    .font(.title3.bold())
-            } icon: {
-                Image(systemName: "trash")
-                    .foregroundStyle(.secondary)
-            }
-            Text(
-                "Each app and the files it owns that are selected by default will be moved to the Trash. Together the apps use about \(knownBytes.formatted(.byteCount(style: .file)))."
-            )
-            .fixedSize(horizontal: false, vertical: true)
-            List(apps) { app in
-                HStack(spacing: 8) {
-                    AppIcon(path: app.id, size: 20)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(verbatim: app.name)
-                            .lineLimit(1)
-                        if let version = app.version {
-                            Text(verbatim: version)
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer()
-                    if let size = session.size(of: app) {
-                        SizeText(bytes: size)
-                    } else {
-                        Text("Unknown")
-                            .foregroundStyle(.secondary)
+        DeleteReviewSheet(title: Text("Delete selected items?"), count: items.count + 1, bytes: bytes) {
+            DeleteReviewRow(title: Text(verbatim: app.name)) {
+                AppIcon(path: app.id, size: 28)
+            } details: {
+                PathText(path: app.id)
+                ForEach(items) { item in
+                    HStack {
+                        PathText(path: item.path)
+                        Spacer()
+                        SizeText(bytes: item.reclaimableSize)
                     }
                 }
             }
-            .frame(minHeight: 120, maxHeight: 240)
-            .accessibilityIdentifier("applications.batch.apps")
-            VStack(alignment: .leading, spacing: 4) {
-                Toggle(isOn: $backsUp) {
-                    Text("Back up before removing")
-                }
-                .accessibilityIdentifier("applications.batch.backup")
-                PathText(path: backupFolder.path(percentEncoded: false))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                Text(
-                    "If an app's backup fails, that app is kept. You can choose the folder in Settings › Applications."
-                )
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            Text(
-                "Apps that are open, protected or changed are skipped. Every item is checked again just before it is moved. You can put items back from Activity."
-            )
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Spacer()
-                Button(role: .cancel) {
-                    dismiss()
-                } label: {
-                    Text("Cancel")
-                }
-                .keyboardShortcut(.cancelAction)
-                Button(role: .destructive, action: confirm) {
-                    Text("Move to Trash")
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(apps.isEmpty)
-            }
-        }
-        .padding(24)
-        .frame(width: 500)
-        .task {
-            for app in apps where session.size(of: app) == nil { await session.measure(app) }
+        } options: {
+        } confirm: {
+            confirm($0)
         }
     }
-}
-
-/// A batch removal's result, for `sheet(item:)`.
-struct ShownBatchResult: Identifiable {
-    let id = UUID()
-    let result: AppsSession.BatchUninstallResult
 }
 
 /// Which apps were removed, which were kept and why, and the way to the backups.
@@ -224,9 +106,9 @@ struct BatchUninstallResultSheet: View {
                         }
                     }
                 }
-            }
-            .frame(minHeight: 120, maxHeight: 220)
-            .accessibilityIdentifier("review.results")
+            }.workspaceScrolling(.native)
+                .frame(minHeight: 120, maxHeight: 220)
+                .accessibilityIdentifier("review.results")
             if !result.summary.problems.isEmpty {
                 Text("\(result.summary.problems.count) items were skipped")
                     .font(.headline)
@@ -235,8 +117,8 @@ struct BatchUninstallResultSheet: View {
                         Text(problem.reason.explanation)
                         PathText(path: problem.path)
                     }
-                }
-                .frame(minHeight: 80, maxHeight: 160)
+                }.workspaceScrolling(.native)
+                    .frame(minHeight: 80, maxHeight: 160)
             }
             HStack {
                 Button(action: showBackups) {
@@ -276,9 +158,9 @@ struct ConfirmCompleteUninstallSheet: View {
     let apps: [InstalledApp]
     let backupFolder: URL
     /// Called with the backup scope (`nil` = no backup) and the plans shown, so nothing else is touched.
-    let confirm: (AppBackup.Scope?, [AppsSession.UninstallPlan]) -> Void
+    var defaultsOnly = false
+    let confirm: (AppBackup.Scope?, [AppsSession.UninstallPlan], DeletionMode) -> Void
 
-    @Environment(\.dismiss) private var dismiss
     @State private var plans: [AppsSession.UninstallPlan]?
     @State private var backsUp = true
     @State private var scope = AppBackup.Scope.wholeApp
@@ -287,88 +169,57 @@ struct ConfirmCompleteUninstallSheet: View {
     private var bytes: Int64 { removable.reduce(0) { $0 + $1.bytes } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Label {
-                Text("Uninstall \(apps.count) apps completely?")
-                    .font(.title3.bold())
-            } icon: {
-                Image(systemName: "xmark.bin")
-                    .foregroundStyle(.red)
-            }
-            Text(
-                "Each app and everything listed below are deleted for good, as if the app had never been installed. They do not go to the Trash and can't be put back, except from a backup."
-            )
-            .fixedSize(horizontal: false, vertical: true)
+        DeleteReviewSheet(
+            title: defaultsOnly ? Text("Delete selected items?") : Text("Uninstall \(apps.count) apps completely?"),
+            count: removable.reduce(0) { $0 + 1 + $1.items.count }, bytes: bytes,
+            identifier: defaultsOnly ? "applications.batch" : "applications.uninstall", enabled: !removable.isEmpty
+        ) {
             if let plans {
-                List {
-                    ForEach(plans) { plan in
-                        Section {
-                            planRows(plan)
-                        } header: {
-                            HStack(spacing: 6) {
-                                AppIcon(path: plan.app.id, size: 16)
-                                Text(verbatim: plan.app.name)
-                            }
-                        }
+                ForEach(plans) { plan in
+                    if plan.id != plans.first?.id { Divider() }
+                    DeleteReviewRow(title: Text(verbatim: plan.app.name), bytes: plan.skip == nil ? plan.bytes : nil) {
+                        AppIcon(path: plan.id, size: 28)
+                    } details: {
+                        planRows(plan)
+                    }
+                    if let skip = plan.skip {
+                        Text(skip.explanation).font(.callout).foregroundStyle(.secondary).padding(.bottom, 8)
                     }
                 }
-                .frame(minHeight: 180, maxHeight: 320)
-                .accessibilityIdentifier("applications.uninstall.plan")
-                Text("Together this frees about \(bytes.formatted(.byteCount(style: .file))).")
-                    .foregroundStyle(.secondary)
             } else {
-                ProgressView {
-                    Text("Finding everything the apps installed…")
-                }
-                .frame(maxWidth: .infinity, minHeight: 180)
+                ProgressView("Finding everything the apps installed…").padding()
             }
+        } options: {
             VStack(alignment: .leading, spacing: 6) {
-                Toggle(isOn: $backsUp) {
-                    Text("Back up first")
+                HStack {
+                    Toggle("Back up first", isOn: $backsUp)
+                        .accessibilityIdentifier(
+                            defaultsOnly ? "applications.batch.backup" : "applications.uninstall.backup")
+                    if backsUp && !defaultsOnly {
+                        Picker("Back up", selection: $scope) {
+                            Text("Whole app").tag(AppBackup.Scope.wholeApp)
+                            Text("Settings only").tag(AppBackup.Scope.settingsOnly)
+                        }.labelsHidden().pickerStyle(.segmented)
+                    }
                 }
-                .accessibilityIdentifier("applications.uninstall.backup")
-                Picker(selection: $scope) {
-                    Text("Whole app").tag(AppBackup.Scope.wholeApp)
-                    Text("Settings only").tag(AppBackup.Scope.settingsOnly)
-                } label: {
-                    Text("Back up")
+                if backsUp {
+                    PathText(path: backupFolder.path(percentEncoded: false)).font(.callout).foregroundStyle(.secondary)
                 }
-                .pickerStyle(.radioGroup)
-                .disabled(!backsUp)
-                PathText(path: backupFolder.path(percentEncoded: false))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                Text("If an app's backup fails, that app is kept.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+                if !defaultsOnly && removable.contains(where: { $0.source.uninstallLine != nil }) {
+                    Text("Only permanent deletion runs uninstall commands or removes installer records.").font(.callout)
+                }
             }
-            HStack {
-                Spacer()
-                Button(role: .cancel) {
-                    dismiss()
-                } label: {
-                    Text("Cancel")
-                }
-                .keyboardShortcut(.cancelAction)
-                Button(role: .destructive) {
-                    confirm(backsUp ? scope : nil, plans ?? [])
-                } label: {
-                    Text("Uninstall Permanently")
-                }
-                .disabled(removable.isEmpty)
-            }
+        } confirm: { mode in
+            confirm(backsUp ? scope : nil, plans ?? [], mode)
         }
-        .padding(24)
-        .frame(width: 560)
-        .task { plans = await session.uninstallPlans(for: apps) }
+        .task { plans = await session.uninstallPlans(for: apps, defaultsOnly: defaultsOnly) }
     }
 
     @ViewBuilder private func planRows(_ plan: AppsSession.UninstallPlan) -> some View {
-        if let skip = plan.skip {
-            Text(skip.explanation)
-                .foregroundStyle(.secondary)
+        if plan.skip != nil {
+            PathText(path: plan.app.id)
         } else {
-            if let line = plan.source.uninstallLine {
+            if !defaultsOnly, let line = plan.source.uninstallLine {
                 Label {
                     Text(line)
                 } icon: {
@@ -422,43 +273,25 @@ struct ConfirmHomebrewSheet: View {
     let command: Command
     let confirm: () -> Void
 
-    @Environment(\.dismiss) private var dismiss
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Label {
-                Text("Uninstall \(appName) with Homebrew?")
-                    .font(.title3.bold())
-            } icon: {
-                Image(systemName: "terminal")
-                    .foregroundStyle(.secondary)
+        DeleteReviewSheet(
+            title: Text("Uninstall \(appName) with Homebrew?"), count: 1, allowsTrash: false,
+            permanentTitle: "Run Command"
+        ) {
+            DeleteReviewRow(title: Text(verbatim: appName)) {
+                PopoverRow.icon("terminal")
+            } details: {
+                CommandText(command: command)
             }
-            Text("Clenvra will run this command:")
-            CommandText(command: command)
-                .padding(8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(.quaternary, in: .rect(cornerRadius: 6))
-            Text("Homebrew removes the app permanently. It does not go to the Trash and can't be put back.")
-                .foregroundStyle(.secondary)
-            HStack {
-                Spacer()
-                Button(role: .destructive, action: confirm) {
-                    Text("Run Command")
-                }
-                Button(role: .cancel) {
-                    dismiss()
-                } label: {
-                    Text("Cancel")
-                }
-                .keyboardShortcut(.defaultAction)
-            }
+        } options: {
+            Text("Homebrew removes the app permanently. It does not go to the Trash and can't be put back.").font(
+                .callout)
+        } confirm: { _ in
+            confirm()
         }
-        .padding(24)
-        .frame(width: 480)
     }
 }
 
-/// What `brew` printed and whether it succeeded.
 struct HomebrewResultSheet: View {
     let result: CommandResult
     let output: [String]
@@ -482,9 +315,9 @@ struct HomebrewResultSheet: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .textSelection(.enabled)
                     .environment(\.layoutDirection, .leftToRight)
-            }
-            .frame(minHeight: 120, maxHeight: 260)
-            .accessibilityIdentifier("review.results")
+            }.workspaceScrolling()
+                .frame(minHeight: 120, maxHeight: 260)
+                .accessibilityIdentifier("review.results")
             HStack {
                 Spacer()
                 Button {

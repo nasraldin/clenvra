@@ -4,6 +4,7 @@ import SwiftUI
 
 /// Review of one app: what will be removed (grouped by confidence, with evidence) and how.
 struct AppDetailView: View {
+    @Environment(OperationFeedback.self) private var feedback
     let session: AppsSession
     /// The update check's answer for the selected app; `nil` when not checked or checks are off.
     var update: AppUpdate?
@@ -11,7 +12,6 @@ struct AppDetailView: View {
     @State private var resettingApp: InstalledApp?
     @State private var isConfirmingHomebrew = false
     @State private var shownResult: ShownResult?
-    @State private var homebrewResult: ShownCommandResult?
 
     var body: some View {
         Group {
@@ -19,7 +19,7 @@ struct AppDetailView: View {
                 VStack(spacing: 0) {
                     List {
                         Section {
-                            AppHeader(detail: detail, session: session)
+                            AppHeader(detail: detail, session: session) { moreActions }
                             AvailabilityNotice(detail: detail, session: session)
                             if let command = session.homebrewCommand, detail.availability == .available {
                                 HomebrewNotice(command: command) { isConfirmingHomebrew = true }
@@ -48,9 +48,9 @@ struct AppDetailView: View {
                                 ConfidenceHeader(confidence: group.confidence)
                             }
                         }
-                    }
-                    .disabled(session.isWorking)
-                    .accessibilityIdentifier("review.results")
+                    }.workspaceScrolling(.native)
+                        .disabled(session.isWorking)
+                        .accessibilityIdentifier("review.results")
                     if detail.bundle != nil, detail.availability == .available || detail.availability == .running {
                         statusBar
                     }
@@ -72,58 +72,40 @@ struct AppDetailView: View {
                     Label {
                         Text("Select an app")
                     } icon: {
-                        Image(systemName: "app.badge")
+                        EmptyPageIcon("app.badge")
                     }
                 } description: {
                     Text("Choose an app in the list, or drag one from Finder onto this window.")
                 }
             }
         }
-        .toolbar {
-            ToolbarItem {
-                Menu {
-                    Button {
-                        Task {
-                            shownResult = ShownResult(summary: await session.uninstall(dryRun: true), isPreview: true)
-                        }
-                    } label: {
-                        Text("Preview Uninstall")
-                    }
-                    .disabled(!canUninstall)
-
-                    Button {
-                        resettingApp = session.detail?.app
-                    } label: {
-                        Text("Reset App…")
-                    }
-                    .help(Text("Removes the app's settings, caches and saved state. The app stays installed."))
-                    .disabled(!canReset)
-
-                    if let path = session.detail?.app.id {
-                        Divider()
-                        FileActionsMenu(paths: [path])
-                    }
-                } label: {
-                    ToolbarLabel(title: "More", symbol: "ellipsis")
-                }
-                .menuIndicator(.hidden)
-                .help(Text("More actions"))
-            }
-            // Move to Trash, Uninstall and Back Up are the page's toolbar actions, for the checked apps or this one.
-        }
         .sheet(isPresented: $isConfirmingHomebrew) {
             if let command = session.homebrewCommand, let detail = session.detail {
                 ConfirmHomebrewSheet(appName: detail.app.name, command: command) {
                     isConfirmingHomebrew = false
-                    Task { homebrewResult = await session.uninstallWithHomebrew().map(ShownCommandResult.init) }
+                    Task {
+                        guard let result = await session.uninstallWithHomebrew() else {
+                            feedback.appUnavailable()
+                            return
+                        }
+                        let ok = result.terminationReason == .exited && result.exitStatus == 0
+                        feedback.show(
+                            ok ? .success : .failure,
+                            ok ? "Homebrew removed the app" : "Homebrew could not remove the app", detail.app.name,
+                            report: .homebrew(result, session.homebrewOutput))
+                    }
                 }
             }
         }
         .sheet(item: $resettingApp) { app in
-            ResetAppSheet(session: session, app: app) { items in
+            ResetAppSheet(session: session, app: app) { items, mode in
                 resettingApp = nil
                 Task {
-                    shownResult = ShownResult(summary: await session.reset(app, items: items), isPreview: false)
+                    if let summary = await session.reset(app, items: items, mode: mode) {
+                        feedback.cleanup(summary)
+                    } else {
+                        feedback.appUnavailable()
+                    }
                 }
             }
         }
@@ -133,9 +115,6 @@ struct AppDetailView: View {
             } else {
                 NotUninstalledSheet()
             }
-        }
-        .sheet(item: $homebrewResult) { shown in
-            HomebrewResultSheet(result: shown.result, output: session.homebrewOutput)
         }
     }
 
@@ -151,6 +130,39 @@ struct AppDetailView: View {
         return detail.availability == .available || detail.availability == .running
     }
 
+    private var moreActions: some View {
+        Menu {
+            Button {
+                Task {
+                    shownResult = ShownResult(summary: await session.uninstall(dryRun: true), isPreview: true)
+                }
+            } label: {
+                Text("Preview Uninstall")
+            }
+            .disabled(!canUninstall)
+
+            Button {
+                resettingApp = session.detail?.app
+            } label: {
+                Text("Reset App…")
+            }
+            .help(Text("Removes the app's settings, caches and saved state. The app stays installed."))
+            .disabled(!canReset)
+
+            if let path = session.detail?.app.id {
+                Divider()
+                FileActionsMenu(paths: [path])
+            }
+        } label: {
+            ToolbarLabel(title: "More", symbol: "ellipsis", iconOnly: true)
+        }
+        .buttonStyle(.plain)
+        .menuStyle(.button)
+        .accessibilityIdentifier("applications.more")
+        .menuIndicator(.hidden)
+        .help(Text("More actions"))
+    }
+
     private func names(for appIDs: [String]) -> [String] {
         appIDs.map { id in session.apps.first { $0.id == id }?.name ?? (id as NSString).lastPathComponent }
     }
@@ -158,7 +170,7 @@ struct AppDetailView: View {
     private var statusBar: some View {
         SelectionStatusBar(
             count: session.selectedCount, bytes: session.selectedBytes,
-            working: session.isWorking ? "Moving to the Trash…" : nil)
+            working: session.isWorking ? "Removing…" : nil)
     }
 }
 
@@ -170,21 +182,23 @@ private struct ShownResult: Identifiable {
     let isPreview: Bool
 }
 
-private struct ShownCommandResult: Identifiable {
-    let id = UUID()
-    let result: CommandResult
-}
-
-private struct AppHeader: View {
+private struct AppHeader<Actions: View>: View {
     let detail: AppsSession.Detail
     let session: AppsSession
+    @ViewBuilder let actions: () -> Actions
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
             AppIcon(path: detail.app.id, size: 64)
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: detail.app.name)
-                    .font(.title2.bold())
+                HStack(spacing: 8) {
+                    Text(verbatim: detail.app.name)
+                        .font(.title2.bold())
+                        .lineLimit(nil)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    actions()
+                }
                 HStack(spacing: 8) {
                     if let version = detail.app.version {
                         Text("Version \(version)")
@@ -211,7 +225,6 @@ private struct AppHeader: View {
                 .font(.callout)
                 .foregroundStyle(.secondary)
             }
-            Spacer()
         }
         .padding(.vertical, 6)
     }

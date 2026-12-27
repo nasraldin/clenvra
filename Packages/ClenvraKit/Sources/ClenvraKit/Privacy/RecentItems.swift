@@ -144,7 +144,7 @@ public final class RecentItemsSession {
 
     /// Moves the chosen apps' lists to the Trash, then restarts macOS's list service so it does not write the old
     /// lists back from memory. The gate refuses the list of an app that is open, since the app keeps its own copy.
-    public func clearSelectedApps() async -> CleanupSummary {
+    public func clearSelectedApps(mode: DeletionMode = .moveToTrash) async -> CleanupSummary {
         isWorking = true
         let deletions = appLists.filter { selectedApps.contains($0.id) }.compactMap { list -> DeletionItem? in
             guard let snapshot = try? SafeWalk.resolve(list.file).snapshot else { return nil }
@@ -152,9 +152,11 @@ public final class RecentItemsSession {
                 path: list.file, ruleRoot: appListsDirectory, expected: snapshot, ownerBundleID: list.bundleIdentifier,
                 freedBytes: 0, section: .cleanup)
         }
-        let results = await deleter.run(deletions, mode: .moveToTrash)
+        let results = await deleter.run(deletions, mode: mode)
         let summary = CleanupSummary(results: results)
-        if summary.movedToTrashCount > 0 { listServiceRestarted = await restartListService() }
+        if summary.movedToTrashCount + summary.removedPermanentlyCount > 0 {
+            listServiceRestarted = await restartListService()
+        }
         selectedApps = []
         await load()
         isWorking = false

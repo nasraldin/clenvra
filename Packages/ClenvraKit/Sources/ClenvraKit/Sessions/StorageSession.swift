@@ -487,6 +487,7 @@ public final class StorageSession {
     /// The folders an item left and the Trash folders it arrived in; only moved items changed anything.
     private nonisolated static func changedFolders(after results: [DeletionResult]) -> [String] {
         results.flatMap { result -> [String] in
+            if result.outcome == .removedPermanently { return [StorageScanner.parent(of: result.item.path)] }
             guard case .movedToTrash(let trashPath) = result.outcome else { return [] }
             return [StorageScanner.parent(of: result.item.path), StorageScanner.parent(of: trashPath)]
         }
@@ -494,19 +495,19 @@ public final class StorageSession {
 
     /// Moves the selection to the Trash through the deletion gate, then rescans only the folders that changed.
     @discardableResult
-    public func moveSelectionToTrash() async -> CleanupSummary {
+    public func moveSelectionToTrash(mode: DeletionMode = .moveToTrash) async -> CleanupSummary {
         let visible = visibleItems
         let items = selection.sorted().compactMap { visible[$0]?.deletionItem() }
         let previousPhase = phase
         phase = .deleting
-        let results = await deleter.run(items, mode: .moveToTrash)
+        let results = await deleter.run(items, mode: mode)
 
         let summary = CleanupSummary(results: results)
         lastSummary = summary
         selection = []
 
         if !clutter.isEmpty || list == .clutter { await loadClutter() }
-        if snapshot != nil, summary.movedToTrashCount > 0 {
+        if snapshot != nil, summary.movedToTrashCount + summary.removedPermanentlyCount > 0 {
             isStale = true
             await rescan(changedFolders: Self.changedFolders(after: results))
         } else {

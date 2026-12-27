@@ -3,193 +3,306 @@ import SwiftUI
 
 struct MainWindow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Binding var selection: AppSection?
+    @Binding var destination: WorkspaceDestination
+    @Environment(\.openSettings) private var openSettings
     let environment: AppEnvironment
 
     /// The sidebar shrinks to a strip of icons instead of disappearing (the toolbar button); View › Hide Sidebar
     /// still hides it completely.
     @SceneStorage("sidebar.compact") private var isCompact = false
-    /// Owned here so the sidebar button can bring back a sidebar that View › Hide Sidebar (or a narrow window) hid;
-    /// starting at `.all` also stops a hidden sidebar from being restored on the next launch.
-    @State private var columnVisibility = NavigationSplitViewVisibility.all
-    /// The page last shown in each group of sibling pages, so its sidebar row reopens it.
-    @SceneStorage("sidebar.lastPages") private var lastPages = ""
+    @State private var showsSidebar = true
+    @Environment(\.layoutDirection) private var direction
+    @SceneStorage("sidebar.width") private var sidebarWidth: Double = 206
+    @GestureState private var dragOffset: CGFloat = 0
+    @State private var windowWidth: CGFloat = 1000
     /// Opens a page from a search result with the query to show there.
+    @State private var openBackups = false
+    @State private var showBackups = false
+    @State private var feedback = OperationFeedback()
     @State private var searchRouter = SearchRouter()
+    @State private var navigation = WorkspaceNavigation()
 
     var body: some View {
-        NavigationSplitView(columnVisibility: $columnVisibility) {
+        HStack(spacing: WorkspaceLayout.inset) {
+            if showsSidebar {
+                WorkspaceSidebar(selection: sidebarSelection, compact: isCompact)
+                    .frame(width: isCompact ? Self.compactWidth : expandedWidth)
+                    .padding(.vertical, 10)
+                    .background(WorkspaceLayout.surface, in: .rect(cornerRadius: WorkspaceLayout.radius))
+                    .overlay(alignment: .trailing) {
+                        if !isCompact { resizeHandle }
+                    }
+            }
             Group {
-                if isCompact {
-                    CompactSidebar(selection: sidebarSelection)
+                if let selection = destination.section {
+                    WorkspacePage(section: selection, environment: environment, select: { destination = .page($0) }) {
+                        page(selection)
+                    }
+                    .id(selection.switcherRoot)
+                } else if destination.group == .about {
+                    AboutView()
                 } else {
-                    List(selection: sidebarSelection) {
-                        ForEach(AppSection.Group.allCases, id: \.self) { group in
-                            if let title = group.title {
-                                Section {
-                                    rows(in: group)
-                                } header: {
-                                    Text(title).font(.callout.weight(.semibold))
-                                }
-                            } else {
-                                Section {
-                                    rows(in: group)
-                                }
-                            }
-                        }
-                    }
+                    GroupIntroduction(group: destination.group) { destination = .page($0) }
+                        .id(destination.group)
                 }
             }
-            .listStyle(.sidebar)
-            .environment(\.defaultMinListRowHeight, 23)
-            .tint(Color.instrument)
-            .toolbar(removing: .sidebarToggle)
-            // The sidebar never gives up width to the details panel: shrinking it when the panel opens looks like a flash.
-            .navigationSplitViewColumnWidth(
-                min: isCompact ? Self.compactWidth : Self.sidebarWidth,
-                ideal: isCompact ? Self.compactWidth : Self.sidebarWidth,
-                max: isCompact ? Self.compactWidth : 320)
-        } detail: {
-            if let selection {
-                // The page title and the test identifier are set here, once for every page.
-                VStack(spacing: 0) {
-                    if selection.siblings.count > 1 {
-                        switcher(for: selection)
-                            .padding(.vertical, 10)
-                            .frame(maxWidth: .infinity)
-                            .background(.bar)
-                        Divider()
+            // The last toolbar slot belongs to the window, even when a nested
+            // view contributes actions after Search or there is no search field.
+            .overlay {
+                Color.clear.allowsHitTesting(false)
+                    .toolbar {
+                        ToolbarItem(placement: .primaryAction) {
+                            Color.clear.frame(width: WorkspaceLayout.inset + 4, height: 1).accessibilityHidden(true)
+                        }.sharedBackgroundVisibility(.hidden)
                     }
-                    page(selection)
-                        .scrollEdgeEffectStyle(.hard, for: .top)
-                        .workspaceStyle()
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .id(selection.sidebarEntry)
-                // Room for a list and its details panel from the start. The panel sits inside this column, so if the
-                // column's minimum grew when the panel opened, the window would take the width from the sidebar and
-                // macOS 27 would collapse it for a moment.
-                .navigationSplitViewColumnWidth(min: Self.pageMinimumWidth, ideal: 880)
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(Text(selection.title))
-                .accessibilityIdentifier("section.\(selection.rawValue)")
-                .navigationTitle(Text(selection.title))
             }
+            .overlay(alignment: .top) {
+                OperationBanner(feedback: feedback)
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: feedback.notices.first?.id)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(Text(destination.title))
+            .accessibilityIdentifier(
+                destination.section.map { "section.\($0.rawValue)" } ?? "intro.\(destination.group.rawValue)"
+            )
+            .navigationTitle(Text(destination.title))
+            .toolbar(removing: .title)
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+        }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: {
+            windowWidth = $0
+        }
+        .focusedSceneValue(\.workspaceSidebar, $showsSidebar)
+        .padding(.horizontal, WorkspaceLayout.inset)
+        .padding(.bottom, WorkspaceLayout.inset)
+        .padding(.top, 2)
+        .background(alignment: .top) {
+            RoundedRectangle(cornerRadius: WorkspaceLayout.radius)
+                .fill(WorkspaceLayout.surface)
+                .frame(height: 52)
+                .padding(.horizontal, WorkspaceLayout.inset)
+                .padding(.top, 38)
+                .ignoresSafeArea(.container, edges: .top)
+                .allowsHitTesting(false)
         }
         .toolbar {
             ToolbarItem(placement: .navigation) {
-                Button {
-                    withAnimation(reduceMotion ? nil : .smooth(duration: 0.22)) {
-                        if columnVisibility == .detailOnly { columnVisibility = .all } else { isCompact.toggle() }
+                HStack(spacing: 8) {
+                    if showsSidebar && !isCompact {
+                        Image(nsImage: NSApp.applicationIconImage)
+                            .resizable().scaledToFit().frame(width: 34, height: 34)
+                            .frame(width: WorkspaceLayout.iconButtonSize)
+                            .accessibilityHidden(true)
+                        Text(verbatim: "Clenvra").font(.system(size: 17, weight: .bold))
+                        Spacer(minLength: 4)
                     }
-                } label: {
-                    Label {
-                        Text(isCompact || columnVisibility == .detailOnly ? "Expand Sidebar" : "Collapse Sidebar")
-                    } icon: {
-                        Image(systemName: "sidebar.leading")
-                    }
+                    sidebarButton
+                        .frame(width: showsSidebar && isCompact ? Self.compactWidth : nil)
                 }
-                .help(
-                    Text(
-                        isCompact || columnVisibility == .detailOnly
-                            ? "Show the sidebar with names" : "Show only icons in the sidebar")
-                )
-                .accessibilityIdentifier("sidebar.toggle")
+                .padding(.leading, showsSidebar && !isCompact ? WorkspaceLayout.inset * 2 - 4 : 0)
+                // The native expanded toolbar sizes itself to its tallest item.
+                .frame(width: headerSidebarWidth, height: 64, alignment: .trailing)
+            }.sharedBackgroundVisibility(.hidden)
+            ToolbarItem(placement: .navigation) {
+                HStack(spacing: 8) {
+                    if destination.section != .overview {
+                        Button(action: back) {
+                            ToolbarLabel(title: "Back", symbol: "chevron.backward", iconOnly: true)
+                        }
+                        .buttonStyle(.plain)
+                        .keyboardShortcut("[", modifiers: .command)
+                        .accessibilityIdentifier("page.back")
+                        .help("Back")
+                        Button {
+                            destination = sectionHome
+                        } label: {
+                            ToolbarLabel(title: "Home", symbol: AppSection.overview.symbol, iconOnly: true)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("page.home")
+                        .accessibilityHint(Text(sectionHome.title))
+                        .help(Text(sectionHome.title))
+                    }
+                    Text(destination.title).font(.system(size: 14, weight: .semibold))
+                        .lineLimit(1).padding(.trailing, 6)
+                }
+                .padding(.leading, showsSidebar ? WorkspaceLayout.inset : 8)
+                .padding(.trailing, 6)
+                .frame(height: 36)
+            }.sharedBackgroundVisibility(.hidden)
+            ToolbarSpacer(.flexible, placement: .navigation)
+            if destination.section == .overview {
+                ToolbarItem(placement: .primaryAction) {
+                    HStack(spacing: 8) {
+                        Button {
+                            destination = .page(.activity)
+                        } label: {
+                            ToolbarLabel(title: "Activity", symbol: AppSection.activity.symbol, iconOnly: true)
+                        }.help("Activity").accessibilityIdentifier("overview.activity")
+                        Button {
+                            openSettings()
+                        } label: {
+                            ToolbarLabel(title: "Settings", symbol: "gearshape", iconOnly: true)
+                        }.help("Settings").accessibilityIdentifier("overview.settings")
+                    }.buttonStyle(.plain)
+                }.sharedBackgroundVisibility(.hidden)
+            } else if let section = destination.section {
+                ToolbarItem(placement: .primaryAction) {
+                    PageHelp(section: section).id(section)
+                }.sharedBackgroundVisibility(.hidden)
             }
+        }
+        .environment(\.headerWidth, windowWidth - headerSidebarWidth)
+        .environment(navigation)
+        .environment(feedback)
+        .sheet(
+            item: $feedback.details,
+            onDismiss: {
+                if openBackups {
+                    openBackups = false
+                    showBackups = true
+                }
+            }
+        ) { notice in
+            switch notice.report {
+            case .cleanup(let summary): CleanupResultSheet(summary: summary, isPreview: false)
+            case .tool(let run): ToolRunResultSheet(run: run)
+            case .tools(let runs): ToolBatchResultSheet(runs: runs)
+            case .homebrew(let result, let output): HomebrewResultSheet(result: result, output: output)
+            case .applications(let result, let permanent):
+                BatchUninstallResultSheet(result: result, isPermanent: permanent) {
+                    openBackups = true
+                    feedback.details = nil
+                }
+            case nil: EmptyView()
+            }
+        }
+        .sheet(isPresented: $showBackups) {
+            AppBackupsSheet(session: environment.appsSession, folder: environment.appBackupFolder)
         }
         .environment(searchRouter)
         .onChange(of: searchRouter.generation) {
-            if let section = searchRouter.requestedSection { selection = section }
-        }
-        .onChange(of: selection) { _, page in
-            guard let page, page.siblings.count > 1 else { return }
-            var pages = Self.decode(lastPages)
-            pages[page.sidebarEntry.rawValue] = page.rawValue
-            lastPages = Self.encode(pages)
+            if let section = searchRouter.requestedSection {
+                if searchRouter.hasQuery { navigation.enter(section) }
+                destination = .page(section)
+            }
         }
     }
 
-    /// Wide enough for the close, minimize and zoom buttons above it, with a margin on each side.
-    private static let compactWidth: CGFloat = 100
-    private static let sidebarWidth: CGFloat = 220
-    /// The widest list's minimum (about 540) plus a details panel's (240).
-    private static let pageMinimumWidth: CGFloat = 780
-
-    /// The sidebar selects a group of sibling pages by its first page; choosing it reopens the page last shown.
-    private var sidebarSelection: Binding<AppSection?> {
-        Binding(
-            get: { selection?.sidebarEntry },
-            set: { entry in
-                guard let entry, entry != selection?.sidebarEntry else { return }
-                let last = Self.decode(lastPages)[entry.rawValue].flatMap(AppSection.init(rawValue:))
-                selection = last.flatMap { entry.siblings.contains($0) ? $0 : nil } ?? entry
-            })
+    private var sectionHome: WorkspaceDestination {
+        guard let section = destination.section, section.group != .summary else { return .page(.overview) }
+        return .group(section.group)
     }
 
-    private func switcher(for page: AppSection) -> some View {
-        Picker(selection: Binding(get: { page }, set: { selection = $0 })) {
-            ForEach(page.siblings) { sibling in
-                Label {
-                    Text(sibling.switcherTitle)
-                } icon: {
-                    Image(systemName: sibling.symbol)
+    private func back() {
+        if let section = destination.section, navigation.isOpen(section) {
+            navigation.home(section)
+        } else {
+            destination = sectionHome
+        }
+    }
+
+    private var expandedWidth: CGFloat { boundedWidth(sidebarWidth + dragOffset) }
+
+    // Navigation items start 4 pt inside the window. Align the toggle's trailing edge
+    // with the sidebar and leave the same gutter before Back as between the panels.
+    private var headerSidebarWidth: CGFloat {
+        guard showsSidebar else { return Self.compactWidth }
+        return (isCompact ? Self.compactWidth : expandedWidth) + WorkspaceLayout.inset - 4
+    }
+
+    private var sidebarButton: some View {
+        Button {
+            withAnimation(reduceMotion ? nil : .smooth(duration: 0.22)) {
+                if !showsSidebar {
+                    isCompact = false
+                    showsSidebar = true
+                } else {
+                    isCompact.toggle()
                 }
-                .labelStyle(.titleAndIcon)
-                .help(Text(sibling.title))
-                .tag(sibling)
             }
         } label: {
-            Text(page.sidebarEntry.sidebarTitle)
+            ToolbarLabel(
+                title: isCompact || !showsSidebar ? "Expand Sidebar" : "Collapse Sidebar",
+                symbol: "sidebar.leading", iconOnly: true)
         }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .fixedSize()
-        .controlSize(.large)
-        .accessibilityIdentifier("page.switcher")
+        .buttonStyle(.plain)
+        .help(
+            Text(
+                isCompact || !showsSidebar
+                    ? "Show the sidebar with names" : "Show only icons in the sidebar")
+        )
+        .accessibilityIdentifier("sidebar.toggle")
     }
 
-    private func rows(in group: AppSection.Group) -> some View {
-        ForEach(AppSection.allCases.filter { $0.group == group && $0.sidebarEntry == $0 }) { section in
-            SidebarRow(section: section, selected: selection?.sidebarEntry == section)
-                .tag(section)
-                .accessibilityIdentifier("sidebar.\(section.rawValue)")
-        }
+    private static let compactWidth = WorkspaceLayout.iconButtonSize + 2 * WorkspaceLayout.inset
+    private func boundedWidth(_ width: CGFloat) -> CGFloat {
+        // Keep the same usable table + inspector area as at the minimum window width.
+        let reserved: CGFloat = 1000 - 206
+        return min(max(206, width), min(320, max(206, windowWidth - reserved)))
     }
 
-    private static func decode(_ text: String) -> [String: String] {
-        (try? JSONDecoder().decode([String: String].self, from: Data(text.utf8))) ?? [:]
+    /// Keep the gap draggable without drawing a separator.
+    private var resizeHandle: some View {
+        let sign: CGFloat = direction == .rightToLeft ? -1 : 1
+        return Color.clear
+            .frame(width: WorkspaceLayout.inset)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture(coordinateSpace: .global)
+                    .updating($dragOffset) { value, offset, _ in
+                        offset = boundedWidth(sidebarWidth) - sidebarWidth + sign * value.translation.width
+                    }
+                    .onEnded { value in
+                        sidebarWidth = boundedWidth(boundedWidth(sidebarWidth) + sign * value.translation.width)
+                    }
+            )
+            .offset(x: sign * WorkspaceLayout.inset)
+            .accessibilityHidden(true)
     }
 
-    private static func encode(_ pages: [String: String]) -> String {
-        String(decoding: (try? JSONEncoder().encode(pages)) ?? Data(), as: UTF8.self)
+    /// The sidebar selects a group of sibling pages by its first page; choosing it reopens the page last shown.
+    private var sidebarSelection: Binding<AppSection.Group> {
+        Binding(
+            get: { destination.group },
+            set: { destination = $0 == .summary ? .page(.overview) : .group($0) })
     }
 
     @ViewBuilder private func page(_ section: AppSection) -> some View {
         switch section {
         case .overview:
-            OverviewView(environment: environment, navigate: { selection = $0 })
+            OverviewView(environment: environment) { destination in
+                if let area = OverviewArea.allCases.first(where: { $0.section == destination }),
+                    area.state(in: environment) == .done
+                {
+                    navigation.enter(destination)
+                }
+                self.destination = .page(destination)
+            }
         case .cleanup:
-            CleanupView(environment: environment)
+            CleanupView(environment: environment) { destination = .page(.browserData) }
+        case .browserData:
+            BrowserDataView(session: environment.browserDataSession) { [ownership = environment.ownership] in
+                ownership.state(of: $0)
+            }
         case .developer:
             RuleReviewView(
                 section: .developer, session: environment.developerSession,
                 introduction:
-                    "Find Xcode data, simulators, package caches and build folders in your projects. Your tools rebuild them when needed.",
+                    "Find Xcode data, simulator caches, package caches and project build folders.",
                 exclude: { environment.exclude($0) }
             )
-            .safeAreaInset(edge: .top, spacing: 0) {
-                if let tools = environment.toolSession {
-                    DeveloperInventory(session: tools, scan: environment.developerSession) {
-                        selection = .developerTools
-                    }
-                }
-            }
         case .virtualMachines:
-            VirtualMachinesView(home: environment.home)
+            VirtualMachinesView(
+                home: environment.home, session: environment.virtualMachinesSession, log: environment.activityLog)
         case .developerTools:
             DeveloperToolsView(session: environment.toolSession)
         case .storage:
             storage(.browser)
+        case .diskHealth:
+            DiskHealthView()
         case .disks:
             DisksView(session: environment.mountedDisksSession)
         case .largeFiles:
@@ -219,8 +332,6 @@ struct MainWindow: View {
             StartupView(
                 session: environment.startupSession, installedApps: environment.installedApps,
                 helperNeedsUpdate: environment.helperNeedsUpdate, updateHelper: environment.updateHelper)
-        case .system:
-            system(.health)
         case .processes:
             system(.processes)
         case .security:
@@ -237,7 +348,7 @@ struct MainWindow: View {
     private func storage(_ page: StoragePage) -> some View {
         StorageView(
             session: environment.storageSession, similarPhotos: environment.similarPhotosSession, page: page,
-            navigate: { selection = $0 }
+            navigate: { destination = .page($0) }
         )
         .id(page)
     }
@@ -257,108 +368,97 @@ struct MainWindow: View {
     }
 }
 
-/// A row of the sidebar with names: a slightly larger icon and a light highlight under the pointer. No tooltip:
-/// the name is already shown.
-private struct SidebarRow: View {
-    let section: AppSection
-    let selected: Bool
-    @State private var isHovered = false
-
+private struct WorkspaceSidebar: View {
+    @Binding var selection: AppSection.Group
+    let compact: Bool
+    @State private var hovered: AppSection.Group?
     var body: some View {
-        Label {
-            Text(section.sidebarTitle).fontWeight(selected ? .semibold : .regular)
-        } icon: {
-            Image(systemName: section.sidebarSymbol)
-                .font(.system(size: 15, weight: .medium))
-                .symbolRenderingMode(.hierarchical)
-                .frame(width: 22)
-        }
-        .padding(.vertical, 1)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .contentShape(.rect)
-        .onHover { isHovered = $0 }
-        .listRowBackground(
-            RoundedRectangle(cornerRadius: 8)
-                .fill(isHovered && !selected ? Color.primary.opacity(0.07) : .clear)
-                .padding(.horizontal, 10)
-        )
-        .feedbackMotion(value: isHovered)
-        .accessibilityLabel(Text(section.sidebarTitle))
-    }
-}
-
-/// The sidebar as a strip of icons: a rounded accent tile for the page shown, a light one under the pointer, and
-/// the page name as a tooltip. Up and down arrows move between pages as in the list.
-private struct CompactSidebar: View {
-    @Binding var selection: AppSection?
-    @State private var hovered: AppSection?
-    @FocusState private var isFocused: Bool
-
-    private var entries: [[AppSection]] {
-        AppSection.Group.allCases.map { group in
-            AppSection.allCases.filter { $0.group == group && $0.sidebarEntry == $0 }
-        }
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 4) {
-                ForEach(Array(entries.enumerated()), id: \.offset) { index, group in
-                    if index > 0 {
-                        Divider()
-                            .frame(width: 32)
-                            .padding(.vertical, 6)
-                    }
-                    ForEach(group) { section in
-                        tile(section)
+        ScrollViewReader { reader in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(AppSection.Group.allCases.filter { $0 != .about }, id: \.self) { group in
+                        if group == .cleanUp {
+                            Divider().padding(.horizontal, 12).padding(.vertical, 8)
+                        }
+                        tile(group).id(group)
                     }
                 }
-            }
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity)
+                .padding(.horizontal, 8)
+            }.workspaceScrolling()
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    VStack(spacing: 6) {
+                        Divider().padding(.horizontal, 12)
+                        tile(.about)
+                    }.padding(.horizontal, 8)
+                }
+                .onChange(of: selection, initial: true) { _, page in
+                    reader.scrollTo(page)
+                }
         }
-        .scrollIndicators(.never)
         .focusable()
-        .focused($isFocused)
         .focusEffectDisabled()
         .onKeyPress(.upArrow) { move(by: -1) }
         .onKeyPress(.downArrow) { move(by: 1) }
     }
 
-    private func tile(_ section: AppSection) -> some View {
-        let isSelected = selection == section
+    private func tile(_ section: AppSection.Group) -> some View {
+        let selected = selection == section
         return Button {
             selection = section
         } label: {
-            Image(systemName: section.sidebarSymbol)
-                .font(.system(size: 17, weight: .medium))
-                .foregroundStyle(isSelected ? Color.instrument : Color.primary)
-                .frame(width: 44, height: 38)
-                .background(
-                    RoundedRectangle(cornerRadius: 11)
-                        .fill(
-                            isSelected
-                                ? Color.instrument.opacity(0.16)
-                                : hovered == section ? Color.primary.opacity(0.08) : .clear)
-                )
-                .contentShape(RoundedRectangle(cornerRadius: 11))
+            HStack(spacing: 6) {
+                NavigationSymbol(name: section.symbol)
+                    .foregroundStyle(selected ? Color.blue : Color.primary)
+                    .frame(width: WorkspaceLayout.iconButtonSize, height: WorkspaceLayout.iconButtonSize)
+                if !compact {
+                    Text(section.title)
+                        .font(.system(size: 13, weight: selected ? .semibold : .medium))
+                        .lineLimit(1).minimumScaleFactor(0.88)
+                        .padding(.trailing, 8)
+                        .transition(.opacity)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .workspaceNavigationStyle(hovered: hovered == section, selected: selected)
         }
         .buttonStyle(.plain)
-        .feedbackMotion(value: isSelected)
+        .padding(.horizontal, 8)
+        .frame(height: WorkspaceLayout.row)
+        .feedbackMotion(value: selected)
         .feedbackMotion(value: hovered == section)
         .onHover { hovered = $0 ? section : (hovered == section ? nil : hovered) }
-        .help(Text(section.sidebarTitle))
-        .accessibilityLabel(Text(section.sidebarTitle))
-        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
+        .help(Text(section.title))
+        .accessibilityLabel(Text(section.title))
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
         .accessibilityIdentifier("sidebar.\(section.rawValue)")
     }
 
     private func move(by step: Int) -> KeyPress.Result {
-        let all = entries.flatMap { $0 }
-        guard let current = selection.flatMap(all.firstIndex(of:)) else { return .ignored }
+        let all = AppSection.Group.allCases
+        guard let current = all.firstIndex(of: selection) else { return .ignored }
         let next = current + step
         guard all.indices.contains(next) else { return .handled }
         selection = all[next]
         return .handled
+    }
+}
+
+extension FocusedValues {
+    @Entry var workspaceSidebar: Binding<Bool>?
+}
+
+struct WorkspaceSidebarCommands: Commands {
+    @FocusedBinding(\.workspaceSidebar) private var shown
+
+    var body: some Commands {
+        CommandGroup(before: .toolbar) {
+            Button {
+                shown?.toggle()
+            } label: {
+                Text(shown == false ? "Show Sidebar" : "Hide Sidebar")
+            }
+            .keyboardShortcut("s", modifiers: [.control, .command])
+            .disabled(shown == nil)
+        }
     }
 }

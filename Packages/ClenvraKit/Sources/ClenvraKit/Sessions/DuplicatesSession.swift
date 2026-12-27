@@ -247,6 +247,19 @@ public final class DuplicatesSession {
         }
     }
 
+    /// Mark matching copies once per batch, retaining an existing keeper when possible.
+    public func markCopies(in paths: Set<String>) {
+        guard phase == .ready else { return }
+        for group in groups {
+            let kept = group.files.filter { !marked.contains($0.path) }
+            let retain = kept.first { !paths.contains($0.path) } ?? kept.first
+            for file in kept where file.path != retain?.path && paths.contains(file.path) {
+                marked.insert(file.path)
+            }
+        }
+        remember()
+    }
+
     /// Keeps every copy.
     public func unmarkAll() {
         guard phase == .ready else { return }
@@ -324,7 +337,7 @@ public final class DuplicatesSession {
 
     /// Moves the marked copies to the Trash, then drops them (and groups left with one copy) from the results.
     @discardableResult
-    public func moveMarkedToTrash() async -> CleanupSummary {
+    public func moveMarkedToTrash(mode: DeletionMode = .moveToTrash) async -> CleanupSummary {
         guard phase == .ready else { return CleanupSummary() }
         let plan = deletionPlan()
         phase = .removing
@@ -344,11 +357,13 @@ public final class DuplicatesSession {
             }
         }
 
-        let results = await deleter.run(items, mode: .moveToTrash)
+        let results = await deleter.run(items, mode: mode)
         summary.add(results)
         // Files that are no longer where they were (moved, or already gone) leave their groups.
         let gone = Set(
-            results.filter { $0.outcome.isMovedToTrash || $0.outcome == .skipped(.notFound) }.map(\.item.path))
+            results.filter {
+                $0.outcome.isMovedToTrash || $0.outcome == .removedPermanently || $0.outcome == .skipped(.notFound)
+            }.map(\.item.path))
 
         groups = groups.compactMap { group in
             let files = group.files.filter { !gone.contains($0.path) }

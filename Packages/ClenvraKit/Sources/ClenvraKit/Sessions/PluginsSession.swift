@@ -180,6 +180,8 @@ public final class PluginsSession {
     /// Items the user could remove here, across all kinds.
     public var removableCount: Int { items.filter { $0.handling == .removable }.count }
 
+    public var selectedPaths: Set<String> { Set(selection.compactMap { itemsByID[$0]?.path }) }
+
     public var selectedCount: Int { selection.count }
 
     /// Estimated bytes the selection frees.
@@ -205,10 +207,10 @@ public final class PluginsSession {
 
     /// Moves the selection to the Trash (or only checks it, when `dryRun`), then rescans.
     @discardableResult
-    public func remove(dryRun: Bool = false) async -> CleanupSummary {
+    public func remove(mode: DeletionMode = .moveToTrash, dryRun: Bool = false) async -> CleanupSummary {
         let deletions = selection.sorted().compactMap { itemsByID[$0]?.deletionItem() }
         phase = .removing
-        let results = await deleter.run(deletions, mode: .moveToTrash, dryRun: dryRun)
+        let results = await deleter.run(deletions, mode: mode, dryRun: dryRun)
         let summary = CleanupSummary(results: results)
         lastSummary = summary
         if dryRun {

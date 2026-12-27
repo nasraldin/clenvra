@@ -1,11 +1,13 @@
 import AppKit
 import XCTest
 
-/// The sidebar pages in display order, as their `sidebar.<id>` / `section.<id>` identifiers.
+/// Every tool remains reachable through a group or the Overview toolbar.
 let allSections = [
-    "overview", "activity", "cleanup", "largeFiles", "downloads", "duplicates", "similarPhotos", "otherClutter",
-    "recentItems", "appRecentItems", "storage", "disks", "snapshots", "applications", "leftovers", "extensions",
-    "startup", "system", "processes", "security", "permissions", "developer", "developerTools", "virtualMachines",
+    "overview", "activity", "cleanup", "browserData", "largeFiles", "downloads", "duplicates", "similarPhotos",
+    "otherClutter",
+    "recentItems", "appRecentItems", "storage", "disks", "diskHealth", "snapshots", "applications", "leftovers",
+    "extensions",
+    "startup", "processes", "security", "permissions", "developer", "developerTools", "virtualMachines",
 ]
 
 enum Appearance: String, CaseIterable {
@@ -67,33 +69,24 @@ private func closeNotificationBanners() {
     }
 }
 
-/// Pages that share one sidebar row: the row, and the page's position in the switcher at the top of the page.
-let switcherPages: [String: (row: String, index: Int)] = [
-    "developer": ("developer", 0), "developerTools": ("developer", 1),
-    "largeFiles": ("largeFiles", 0), "downloads": ("largeFiles", 1), "duplicates": ("largeFiles", 2),
-    "similarPhotos": ("largeFiles", 3), "otherClutter": ("largeFiles", 4),
-    "recentItems": ("recentItems", 0), "appRecentItems": ("recentItems", 1),
+private let toolGroups = [
+    "cleanUp": ["cleanup", "browserData", "recentItems", "appRecentItems"],
+    "files": ["largeFiles", "downloads", "duplicates", "similarPhotos", "otherClutter"],
+    "storage": ["storage", "disks", "diskHealth", "snapshots"],
+    "applications": ["applications", "leftovers", "extensions", "startup"],
+    "system": ["processes", "security", "permissions"],
+    "advanced": ["developer", "developerTools", "virtualMachines"],
 ]
 
 @MainActor
 func open(section: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
-    let place = switcherPages[section]
-    let row = app.outlines.cells.containing(.any, identifier: "sidebar.\(place?.row ?? section)").firstMatch
-    // With the sidebar as a strip of icons, each page is a button instead of a list row.
-    if row.exists {
-        row.click()
-    } else {
-        app.buttons["sidebar.\(place?.row ?? section)"].firstMatch.click()
-    }
-    if let place {
-        let switcher = app.descendants(matching: .any).matching(identifier: "page.switcher").firstMatch
-        XCTAssertTrue(switcher.waitForExistence(timeout: 5), "No page switcher for \(section)", file: file, line: line)
-        let segments = switcher.descendants(matching: .radioButton)
-        let segment =
-            segments.count > place.index
-            ? segments.element(boundBy: place.index)
-            : switcher.descendants(matching: .button).element(boundBy: place.index)
-        segment.click()
+    let group = toolGroups.first { $0.value.contains(section) }?.key
+    app.buttons["sidebar.\(group ?? "overview")"].firstMatch.click()
+    if section != "overview" {
+        let id = section == "activity" ? "overview.activity" : "group.\(section)"
+        let button = app.buttons[id].firstMatch
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "Missing \(id)", file: file, line: line)
+        button.click()
     }
     XCTAssertTrue(
         app.descendants(matching: .any)["section.\(section)"].waitForExistence(timeout: 5),
@@ -129,7 +122,9 @@ func meanLuminance(of screenshot: XCUIScreenshot) -> Double? {
 /// Pages scan only when asked: press the page's Scan button if it shows one, then wait for the results to settle.
 @MainActor
 func scanAndWait(in app: XCUIApplication, timeout: TimeInterval = 90) {
-    let scan = app.buttons["review.scan"]
+    let scan =
+        app.buttons["browserData.scan"].firstMatch.exists
+        ? app.buttons["browserData.scan"].firstMatch : app.buttons["review.scan"].firstMatch
     let scanned = scan.waitForExistence(timeout: 2)
     if scanned { scan.click() }
     // Pages without a Scan button show their content at once.

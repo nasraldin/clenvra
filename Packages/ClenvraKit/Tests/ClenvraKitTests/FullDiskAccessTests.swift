@@ -42,6 +42,16 @@ struct FullDiskAccessTests {
         #expect(status == .notGranted)
     }
 
+    @Test("a new probe detects access granted after a denial")
+    func accessChanges() throws {
+        try fixture.file("Safari/Bookmarks.plist", bytes: 10)
+        let file = path("Safari/Bookmarks.plist")
+        try #require(chmod(file, 0) == 0)
+        #expect(FullDiskAccess.probe(paths: [file]) == .notGranted)
+        try #require(chmod(file, 0o600) == 0)
+        #expect(FullDiskAccess.probe(paths: [file]) == .granted)
+    }
+
     @Test("missing probe paths leave the answer unknown")
     func missing() {
         #expect(FullDiskAccess.probe(paths: [path("nope.plist"), path("nope-dir")]) == .unknown)

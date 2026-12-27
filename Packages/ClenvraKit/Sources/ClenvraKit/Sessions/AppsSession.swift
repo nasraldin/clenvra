@@ -436,7 +436,7 @@ public final class AppsSession {
     /// Moves the bundle to the Trash and, only if that worked, the chosen owned items; then refreshes. Returns
     /// `nil` (doing nothing) when the app is protected, managed, running or unreadable.
     @discardableResult
-    public func uninstall(dryRun: Bool = false) async -> CleanupSummary? {
+    public func uninstall(mode: DeletionMode = .moveToTrash, dryRun: Bool = false) async -> CleanupSummary? {
         guard !isWorking, let current = detail, let bundle = current.bundle else { return nil }
         await refreshAvailability()
         guard let detail, detail.app.id == current.app.id, detail.availability == .available else { return nil }
@@ -452,7 +452,7 @@ public final class AppsSession {
 
         isWorking = true
         let (results, bundleDone) = await remove(
-            bundle: bundleItem, owned: owned, system: system, dryRun: dryRun, operationID: UUID())
+            bundle: bundleItem, owned: owned, system: system, mode: mode, dryRun: dryRun, operationID: UUID())
         isWorking = false
 
         let summary = CleanupSummary(results: results)
@@ -469,18 +469,21 @@ public final class AppsSession {
 
     /// The bundle first and, only if it went, the owned items; the same path for one app and for several.
     private func remove(
-        bundle: DeletionItem, owned: [DeletionItem], system: [DeletionItem], dryRun: Bool, operationID: UUID
+        bundle: DeletionItem, owned: [DeletionItem], system: [DeletionItem], mode: DeletionMode, dryRun: Bool,
+        operationID: UUID
     ) async -> (results: [DeletionResult], bundleDone: Bool) {
-        var results = await deleter.run([bundle], mode: .moveToTrash, dryRun: dryRun, operationID: operationID)
+        var results = await deleter.run([bundle], mode: mode, dryRun: dryRun, operationID: operationID)
         let bundleDone = results.contains { result in
             switch result.outcome {
-            case .movedToTrash, .wouldDelete: true
+            case .movedToTrash, .removedPermanently, .wouldDelete: true
             default: false
             }
         }
         if bundleDone {
-            results += await deleter.run(owned, mode: .moveToTrash, dryRun: dryRun, operationID: operationID)
-            results += await removeThroughHelper(system, dryRun: dryRun, operationID: operationID)
+            results += await deleter.run(owned, mode: mode, dryRun: dryRun, operationID: operationID)
+            results += await removeThroughHelper(
+                system, mode: mode == .irreversible ? .irreversible : .moveToTrash, dryRun: dryRun,
+                operationID: operationID)
         } else {
             // Data without its app is worse than an app without its data: keep everything if the bundle stays.
             results += (owned + system).map { DeletionResult(item: $0, outcome: .notAttempted) }
@@ -496,7 +499,7 @@ public final class AppsSession {
     }
 
     /// Owned items chosen when an app is selected: those selected by default that the user's own rights cover.
-    private static func defaultSelection(_ items: [OwnedItem]) -> [OwnedItem] {
+    static func defaultSelection(_ items: [OwnedItem]) -> [OwnedItem] {
         items.filter { $0.isSelectedByDefault && $0.handling == .removable && !$0.containsProtectedItem }
     }
 
@@ -541,7 +544,9 @@ public final class AppsSession {
 
     /// Moves only the reviewed reset items to the Trash, leaving the app itself installed and launch configuration intact.
     @discardableResult
-    public func reset(_ app: InstalledApp, items: [OwnedItem], dryRun: Bool = false) async -> CleanupSummary? {
+    public func reset(_ app: InstalledApp, items: [OwnedItem], mode: DeletionMode = .moveToTrash, dryRun: Bool = false)
+        async -> CleanupSummary?
+    {
         guard !isWorking else { return nil }
         isWorking = true
         defer { isWorking = false }
@@ -556,7 +561,7 @@ public final class AppsSession {
             eligiblePaths.contains($0.path) && $0.handling == .removable && isSelectable($0)
         }
         .map { $0.deletionItem(owner: owner, section: .applications) }
-        let results = await deleter.run(deletionItems, mode: .moveToTrash, dryRun: dryRun)
+        let results = await deleter.run(deletionItems, mode: mode, dryRun: dryRun)
         let summary = CleanupSummary(results: results)
         if !dryRun, detail?.app.id == app.id { await select(app.id) }
         return summary
@@ -644,11 +649,11 @@ public final class AppsSession {
 
     /// Moves the chosen leftovers to the Trash (or checks them, when `dryRun`), then rescans.
     @discardableResult
-    public func removeLeftovers(dryRun: Bool = false) async -> CleanupSummary {
+    public func removeLeftovers(mode: DeletionMode = .moveToTrash, dryRun: Bool = false) async -> CleanupSummary {
         let items = leftovers.filter { leftoverSelection.contains($0.path) && isSelectable($0) }
             .map { $0.deletionItem(owner: nil, section: .applications) }
         isWorking = true
-        let results = await deleter.run(items, mode: .moveToTrash, dryRun: dryRun)
+        let results = await deleter.run(items, mode: mode, dryRun: dryRun)
         isWorking = false
         if !dryRun {
             leftoverSelection = []
@@ -723,7 +728,9 @@ extension AppsSession {
     /// go to the Trash, the bundle first. Running, protected or changed apps are skipped and reported. With a
     /// `backup` folder each app is backed up first and kept if its backup fails. One Activity operation per run.
     /// A dry run checks every item and makes no backups.
-    public func uninstallChecked(backup: URL?, dryRun: Bool = false) async -> BatchUninstallResult {
+    public func uninstallChecked(backup: URL?, mode: DeletionMode = .moveToTrash, dryRun: Bool = false) async
+        -> BatchUninstallResult
+    {
         var result = BatchUninstallResult()
         guard !isWorking else { return result }
         isWorking = true
@@ -761,7 +768,8 @@ extension AppsSession {
             }
             let owned = chosen.map { $0.deletionItem(owner: app.bundleIdentifier, section: .applications) }
             let (results, bundleDone) = await remove(
-                bundle: Self.deletionItem(for: app, bundle: bundle), owned: owned, system: [], dryRun: dryRun,
+                bundle: Self.deletionItem(for: app, bundle: bundle), owned: owned, system: [], mode: mode,
+                dryRun: dryRun,
                 operationID: operation)
             result.summary.add(results)
             if bundleDone {
@@ -783,17 +791,18 @@ extension AppsSession {
 
     /// Moves one backup folder to the Trash through the deletion gate, logged like any removal so it can be put
     /// back from Activity. `nil` when the backup is no longer there.
-    public func trashBackup(_ backup: AppBackupInfo) async -> CleanupSummary? {
-        guard !isWorking, let resolved = realpath(backup.url.path(percentEncoded: false), nil) else { return nil }
-        let path = String(cString: resolved)
+    public func trashBackup(_ backup: AppBackupInfo, mode: DeletionMode = .moveToTrash) async -> CleanupSummary? {
+        let parent = backup.url.deletingLastPathComponent().path(percentEncoded: false)
+        guard !isWorking, let resolved = realpath(parent, nil) else { return nil }
+        let path = (String(cString: resolved) as NSString).appendingPathComponent(backup.url.lastPathComponent)
         free(resolved)
         var info = stat()
         guard lstat(path, &info) == 0 else { return nil }
         let item = DeletionItem(
-            path: path, ruleRoot: (path as NSString).deletingLastPathComponent, expected: FileSnapshot(info),
+            path: path, ruleRoot: (path as NSString).deletingLastPathComponent, expected: backup.snapshot,
             ownerBundleID: nil, freedBytes: backup.archiveBytes, section: .applications)
         isWorking = true
-        let results = await deleter.run([item], mode: .moveToTrash)
+        let results = await deleter.run([item], mode: mode)
         isWorking = false
         return CleanupSummary(results: results)
     }

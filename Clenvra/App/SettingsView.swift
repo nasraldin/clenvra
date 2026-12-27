@@ -91,7 +91,7 @@ struct SettingsView: View {
                 }
             }
         }
-        .frame(width: 680)
+        .frame(width: 740)
         .workspaceStyle()
         // With Keyboard navigation on, macOS gives the first tab (General) the keyboard focus, and its ring stays there
         // after another tab is clicked, so it looks selected. Start with nothing focused, as System Settings does, and
@@ -127,9 +127,10 @@ struct SettingsView: View {
     /// Keep the window stable across tabs. Allow extra room for wrapped descriptions and scroll only on overflow.
     private func page<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         Form { content() }
-            .formStyle(.grouped)
+            .formStyle(.grouped).workspaceScrolling(.native)
             .scrollBounceBehavior(.basedOnSize, axes: .vertical)
-            .frame(height: 410)
+            .environment(\.defaultMinListRowHeight, WorkspaceLayout.row)
+            .frame(height: 460)
     }
 
     // MARK: - General
@@ -319,13 +320,13 @@ struct SettingsView: View {
                         .resizable()
                         .frame(width: 16, height: 16)
                 }
-            }
-            .frame(minHeight: 200)
-            .overlay {
-                if environment.settings.exclusions.isEmpty {
-                    Text("No excluded folders").foregroundStyle(.secondary)
+            }.workspaceScrolling(.native)
+                .frame(minHeight: 200)
+                .overlay {
+                    if environment.settings.exclusions.isEmpty {
+                        Text("No excluded folders").foregroundStyle(.secondary)
+                    }
                 }
-            }
             HStack(spacing: 4) {
                 Button {
                     addExclusion()

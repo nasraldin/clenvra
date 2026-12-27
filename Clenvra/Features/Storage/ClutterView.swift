@@ -6,8 +6,10 @@ import SwiftUI
 /// grouped by kind, age or source. Everything here needs review; nothing is pre-selected.
 struct ClutterView: View {
     let session: StorageSession
+    let review: () -> Void
     let source: ClutterSource
 
+    @State private var showsInspector = false
     @State private var grouping = ClutterGrouping.kind
     @State private var previewURL: URL?
     @State private var age = AgeFilter.any
@@ -18,7 +20,8 @@ struct ClutterView: View {
     /// Groups the person closed, remembered across launches (F4).
     private let expansion: ExpandedGroups
 
-    init(session: StorageSession, source: ClutterSource) {
+    init(session: StorageSession, source: ClutterSource, review: @escaping () -> Void) {
+        self.review = review
         self.session = session
         self.source = source
         expansion = ExpandedGroups(source == .downloads ? "downloads" : "otherClutter")
@@ -29,12 +32,19 @@ struct ClutterView: View {
 
     var body: some View {
         page
+            .workspaceFooter {
+                StorageSelectionFooter(session: session, items: groups.flatMap(\.items).map(\.item), review: review)
+            }
             .pageSearch(
                 text: $searchText, prompt: "Search by File Name",
                 section: source == .downloads ? .downloads : .otherClutter
             )
-            .toolbar {
-                ToolbarItem {
+            .detailsPanel(isPresented: $showsInspector) {
+                StorageItemInspector(items: items.map(\.item).filter { session.selection.contains($0.path) })
+            }
+            .workspaceToolbar {
+                WorkspaceToolbarItem { InspectorToggle(isPresented: $showsInspector) }
+                WorkspaceToolbarItem {
                     ExpandAllButton(allExpanded: expansion.allBinding(groups.map { String(describing: $0.id) }))
                         .disabled(groups.isEmpty)
                 }
@@ -80,15 +90,6 @@ struct ClutterView: View {
             .fixedSize()
 
             Spacer(minLength: 4)
-            Button {
-                session.setSelection(
-                    Set(groups.flatMap(\.items).filter(\.item.isSelectable).map(\.id)).union(session.selection))
-            } label: {
-                Text("Select All Shown")
-            }
-            .disabled(groups.isEmpty)
-            .help(Text("Select every file the filters show"))
-            .fixedSize()
         }
     }
 
@@ -99,8 +100,7 @@ struct ClutterView: View {
                 filterBar(compact: true)
             }
             .font(.callout)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
+            .workspaceBar()
             if source == .screenshots, let folder = session.screenshotsPath {
                 HStack {
                     Text("Screenshots folder:").foregroundStyle(.secondary)
@@ -134,22 +134,32 @@ struct ClutterView: View {
     }
 
     private var content: some View {
-        List(selection: selectionBinding) {
-            ForEach(groups) { group in
-                Section(isExpanded: expandedBinding(group.id)) {
-                    ForEach(group.items) { clutter in
-                        ClutterRow(clutter: clutter)
-                            .tag(clutter.id)
+        let data = WorkspaceRows(
+            groups,
+            header: { ClutterTableRow(group: $0, file: nil) },
+            expanded: { expandedBinding($0.id) },
+            children: { group in group.items.map { ClutterTableRow(group: group, file: $0) } })
+        return WorkspaceTable(data, selection: selectionBinding) {
+            TableColumn("Name") { row in
+                TableNameCell(
+                    name: Text(row.group.key.title), expanded: data.expansion[row.id],
+                    check: {
+                        checkbox(row)
                     }
-                } header: {
-                    HStack {
-                        Text(group.key.title)
-                        Spacer()
-                        SizeText(bytes: group.totalBytes)
-                            .foregroundStyle(.secondary)
+                ) {
+                    if let file = row.file {
+                        ClutterRow(clutter: file)
+                    } else {
+                        Text(row.group.key.title).fontWeight(.semibold)
+                        Text("(\(row.group.items.count))").foregroundStyle(.secondary).font(.callout)
                     }
                 }
-            }
+            }.width(min: 146, ideal: 146)
+            TableColumn("Size") { row in
+                SizeText(bytes: row.file?.item.allocatedSize ?? row.group.totalBytes)
+                    .fontWeight(row.file == nil ? .semibold : .regular)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+            }.width(84)
         }
         .contextMenu(forSelectionType: String.self) { paths in
             ItemActionsMenu(paths: paths, previewURL: $previewURL)
@@ -160,25 +170,28 @@ struct ClutterView: View {
             return .handled
         }
         .quickLookPreview($previewURL, in: items.map { URL(filePath: $0.item.path) })
-        .pageState(isShown: items.isEmpty) {
-            if session.isLoadingClutter {
-                ProgressView()
-            } else {
-                ContentUnavailableView {
-                    Label {
-                        Text("Nothing to review")
-                    } icon: {
-                        Image(systemName: "checkmark.circle")
-                    }
-                } description: {
-                    if source == .downloads {
-                        Text("Downloads is empty.")
-                    } else {
-                        Text("There are no screenshots or screen recordings.")
-                    }
+        .pageState(isShown: items.isEmpty && session.hasLoadedClutter && !session.isLoadingClutter) {
+            ContentUnavailableView {
+                Label {
+                    Text("Nothing to review")
+                } icon: {
+                    PageSuccessMark()
+                }
+            } description: {
+                if source == .downloads {
+                    Text("Downloads is empty.")
+                } else {
+                    Text("There are no screenshots or screen recordings.")
                 }
             }
         }
+    }
+
+    @ViewBuilder private func checkbox(_ row: ClutterTableRow) -> some View {
+        let files = (row.file.map { [$0] } ?? row.group.items).filter(\.item.isSelectable)
+        TableCheck(
+            label: row.file.map { Text("Include \($0.item.name)") } ?? Text("Include all \(Text(row.group.key.title))"),
+            ids: files.map(\.id), selected: selectionBinding)
     }
 
     private var filter: ClutterFilter {
@@ -212,14 +225,21 @@ struct ClutterView: View {
     }
 }
 
+private struct ClutterTableRow: Identifiable {
+    let group: ClutterGroup
+    let file: ClutterItem?
+    var id: String { file?.id ?? "group:\(group.key)" }
+}
+
 private struct ClutterRow: View {
+    @Environment(\.narrowTable) private var narrowTable
     let clutter: ClutterItem
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: TableRowLayout.gap) {
             Image(systemName: clutter.kind.symbol)
                 .foregroundStyle(.secondary)
-                .frame(width: 18)
+                .frame(width: TableRowLayout.icon)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: clutter.item.name)
@@ -240,13 +260,12 @@ private struct ClutterRow: View {
             }
             .font(.caption)
             .foregroundStyle(.orange)
-            if let date = clutter.item.modificationDate {
+            if !narrowTable, let date = clutter.item.modificationDate {
                 Text(date, format: .dateTime.year().month().day())
                     .foregroundStyle(.secondary)
                     .frame(minWidth: 90, alignment: .trailing)
             }
-            SizeText(bytes: clutter.item.allocatedSize)
-                .frame(minWidth: 80, alignment: .trailing)
+
         }
         .accessibilityElement(children: .combine)
     }

@@ -7,7 +7,7 @@ struct ResetAppSheet: View {
     let session: AppsSession
     let app: InstalledApp
     /// Runs the reset with the chosen items; the caller closes this sheet and shows the result.
-    let reset: (_ items: [OwnedItem]) -> Void
+    let reset: (_ items: [OwnedItem], _ mode: DeletionMode) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var items: [OwnedItem]?
@@ -95,9 +95,12 @@ struct ResetAppSheet: View {
                     .map(\.path))
         }
         .sheet(isPresented: $isConfirming) {
-            ConfirmResetSheet(appName: app.name, count: chosen.count, bytes: chosenBytes) {
+            ConfirmCleanupSheet(
+                paths: Set(chosen.map(\.path)), bytes: chosenBytes, symbol: "arrow.counterclockwise",
+                title: Text("Reset \(app.name)?")
+            ) { mode in
                 isConfirming = false
-                reset(chosen)
+                reset(chosen, mode)
             }
         }
         .sheet(item: $preview) { shown in
@@ -116,7 +119,7 @@ struct ResetAppSheet: View {
                     Label {
                         Text("Nothing to reset")
                     } icon: {
-                        Image(systemName: "checkmark.circle")
+                        PageSuccessMark()
                     }
                 } description: {
                     Text("No settings, caches or saved state were found for this app.")
@@ -143,9 +146,9 @@ struct ResetAppSheet: View {
                             }
                         }
                     }
-                }
-                .disabled(session.isWorking)
-                .accessibilityIdentifier("review.results")
+                }.workspaceScrolling(.native)
+                    .disabled(session.isWorking)
+                    .accessibilityIdentifier("review.results")
             }
         } else {
             ProgressView {
@@ -186,48 +189,5 @@ struct ResetAppSheet: View {
 
     private func names(for appIDs: [String]) -> [String] {
         appIDs.map { id in session.apps.first { $0.id == id }?.name ?? (id as NSString).lastPathComponent }
-    }
-}
-
-/// Confirmation before moving an app's settings, caches and saved state to the Trash.
-struct ConfirmResetSheet: View {
-    let appName: String
-    let count: Int
-    let bytes: Int64
-    let confirm: () -> Void
-
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Label {
-                Text("Reset \(appName)?")
-                    .font(.title3.bold())
-            } icon: {
-                Image(systemName: "arrow.counterclockwise")
-                    .foregroundStyle(.secondary)
-            }
-            Text("\(count) items will be moved to the Trash. The app stays installed.")
-            Text("This frees about \(bytes.formatted(.byteCount(style: .file))).")
-            Text(
-                "The app starts as if it were opened for the first time. Every item is checked again just before it is moved. You can put items back from Activity."
-            )
-            .foregroundStyle(.secondary)
-            HStack {
-                Spacer()
-                Button(role: .cancel) {
-                    dismiss()
-                } label: {
-                    Text("Cancel")
-                }
-                .keyboardShortcut(.cancelAction)
-                Button(role: .destructive, action: confirm) {
-                    Text("Reset")
-                }
-                .keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(24)
-        .frame(width: 460)
     }
 }

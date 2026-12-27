@@ -23,7 +23,6 @@ struct PermissionsGuideView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Divider()
             point(symbol: "lock.shield", title: "Full Disk Access (recommended)") {
                 Text(
                     "Lets scans include folders macOS protects, such as Safari, Mail and Messages data. Clenvra only reads them to measure space; nothing is removed without your review."
@@ -72,7 +71,7 @@ struct PermissionsGuideView: View {
             }
         }
         .padding(24)
-        .frame(width: 560)
+        .frame(width: 620)
         .workspaceStyle()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("permissionsGuide")
@@ -99,6 +98,9 @@ struct PermissionsGuideView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(WorkspaceLayout.gap)
+        .workspacePanel()
         .accessibilityElement(children: .contain)
     }
 

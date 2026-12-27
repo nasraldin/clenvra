@@ -10,6 +10,8 @@ public final class BrowserDataSession {
     }
 
     public private(set) var phase = Phase.idle
+    public private(set) var completedBrowsers = 0
+    private var scanID = UUID()
     public private(set) var groups: [BrowserDataGroup] = []
     public private(set) var skipped: [SkippedPath] = []
     public private(set) var selection: Set<String> = []
@@ -42,14 +44,45 @@ public final class BrowserDataSession {
 
     /// Refreshes review data without changing any files and without selecting newly discovered items.
     public func scan() async {
+        guard phase == .idle || phase == .ready else { return }
+        await refresh()
+    }
+
+    private func refresh() async {
+        let previous = phase
+        let id = UUID()
+        scanID = id
+        completedBrowsers = 0
         phase = .scanning
         let result = await BrowserDataScanner.scan(
-            home: home, policy: policy, ownerState: ownerState, executor: executor)
+            home: home, policy: policy, ownerState: ownerState, executor: executor
+        ) { [weak self] count in
+            Task { @MainActor in
+                guard let self, self.scanID == id, self.phase == .scanning else { return }
+                self.completedBrowsers = max(self.completedBrowsers, count)
+            }
+        }
+        if Task.isCancelled {
+            phase = previous == .idle ? .idle : .ready
+            return
+        }
+        completedBrowsers = Browser.allCases.count
         groups = result.groups
         skipped = result.skipped
         itemsByPath = Dictionary(result.items.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
         selection = selection.filter { itemsByPath[$0]?.status == .available }
         phase = .ready
+    }
+
+    public enum Preset { case recommended, all, none }
+
+    /// Only temporary caches are recommended. Applying any preset requires an explicit action.
+    public func select(_ preset: Preset) {
+        guard phase == .ready else { return }
+        selection = Set(
+            items.filter {
+                $0.status == .available && (preset == .all || (preset == .recommended && $0.dataType == .caches))
+            }.map(\.path))
     }
 
     /// Toggles one exact path only when it was scanned and is currently available.
@@ -82,18 +115,19 @@ public final class BrowserDataSession {
         }
     }
 
-    /// Sends only the reviewed selection through the existing gate and Trash executor, then refreshes the list.
+    /// Sends only the reviewed selection through the existing deletion gate, then refreshes the list.
     @discardableResult
-    public func clean(dryRun: Bool = false) async -> CleanupSummary {
+    public func clean(mode: DeletionMode = .moveToTrash, dryRun: Bool = false) async -> CleanupSummary {
+        guard phase == .ready else { return CleanupSummary(results: []) }
         let items = selection.sorted().compactMap { itemsByPath[$0]?.deletionItem(section: .cleanup) }
         phase = .cleaning
-        let results = await deleter.run(items, mode: .moveToTrash, dryRun: dryRun)
+        let results = await deleter.run(items, mode: mode, dryRun: dryRun)
         let summary = CleanupSummary(results: results)
         lastSummary = summary
         if dryRun {
             phase = .ready
         } else {
-            await scan()
+            await refresh()
         }
         return summary
     }

@@ -5,6 +5,7 @@ import SwiftUI
 /// Every duplicate group as a collapsible table row with its copies; one copy per group is always kept (enforced by
 /// the session). The checkbox marks a copy for the Trash; highlighting shows its details.
 struct DuplicateGroupsList: View {
+    @Environment(\.narrowTable) private var narrowTable
     let session: DuplicatesSession
     @Binding var previewURL: URL?
     @Binding var highlighted: Set<DuplicateRow.ID>
@@ -23,7 +24,7 @@ struct DuplicateGroupsList: View {
             }
             table
                 .pageState(isShown: visibleGroups.isEmpty && !query.isEmpty) {
-                    ContentUnavailableView.search(text: query)
+                    EmptySearchPage(query: query)
                 }
         }
     }
@@ -48,42 +49,52 @@ struct DuplicateGroupsList: View {
         }
         .font(.callout)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .workspaceBar()
     }
 
     private var table: some View {
-        Table(of: DuplicateRow.self, selection: $highlighted, sortOrder: $sortOrder) {
+        let data = WorkspaceRows(
+            visibleGroups, header: { DuplicateRow(group: $0) }, expanded: { expandedBinding($0.id) },
+            children: { group in
+                matches(in: group).map { DuplicateRow(file: $0, groupID: group.id) }.sorted(using: sortOrder)
+            })
+        return WorkspaceTable(data, selection: $highlighted, sortOrder: $sortOrder) {
             TableColumn(Text("Name"), value: \.path) { row in
-                if let file = row.file {
-                    HStack(spacing: 6) {
-                        Toggle(
-                            isOn: Binding(
-                                get: { session.isMarked(file.path) },
-                                set: { session.setMarked($0, path: file.path) })
-                        ) {
-                            Text("Move \(row.name) to the Trash")
+                TableNameCell(
+                    name: Text(verbatim: row.name), expanded: data.expansion[row.id],
+                    check: {
+                        if let file = row.file {
+                            Toggle(
+                                isOn: Binding(
+                                    get: { session.isMarked(file.path) },
+                                    set: { session.setMarked($0, path: file.path) })
+                            ) {
+                                Text("Select \(row.name) for removal")
+                            }
+                            .toggleStyle(.checkbox)
+                            .labelsHidden()
+                            .disabled(!session.canMark(file.path))
+                            .help(Text("At least one copy is always kept."))
                         }
-                        .toggleStyle(.checkbox)
-                        .labelsHidden()
-                        .disabled(!session.canMark(file.path))
-                        .help(Text("Checked copies move to the Trash. At least one copy is always kept."))
+                    }
+                ) {
+                    if let file = row.file {
                         VStack(alignment: .leading, spacing: 2) {
                             FileNameCell(name: row.name, path: file.path)
                             PathText(path: (file.path as NSString).deletingLastPathComponent)
                         }
+                    } else {
+                        DuplicateGroupName(row: row)
                     }
-                } else {
-                    DuplicateGroupName(row: row)
                 }
             }
-            .width(min: 260, ideal: 420)
+            .width(min: 145, ideal: 145)
 
             TableColumn(Text("Status")) { row in
                 if let file = row.file {
                     let marked = session.isMarked(file.path)
                     Label {
-                        Text(marked ? "Move to Trash" : "Keep")
+                        Text(marked ? "Remove" : "Keep")
                     } icon: {
                         Image(systemName: marked ? "trash" : "checkmark.circle")
                             .foregroundStyle(marked ? Color.orange : Color.green)
@@ -96,29 +107,21 @@ struct DuplicateGroupsList: View {
                         .monospacedDigit()
                 }
             }
-            .width(min: 120, ideal: 160)
+            .width(narrowTable ? 90 : 160)
 
-            TableColumn(Text("Modified"), value: \.modified) { row in
-                if row.file != nil { DateCell(date: row.modified) }
+            TableColumnForEach(narrowTable ? [] : [0], id: \.self) { _ in
+                TableColumn(Text("Modified"), value: \.modified) { row in
+                    if row.file != nil { DateCell(date: row.modified) }
+                }
+                .width(narrowTable ? 90 : 110)
             }
-            .width(min: 90, ideal: 110)
 
             TableColumn(Text("Size"), value: \.size) { row in
                 SizeText(bytes: row.size)
                     .fontWeight(row.file == nil ? .semibold : .regular)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
-            .width(min: 70, ideal: 90)
-        } rows: {
-            ForEach(visibleGroups) { group in
-                DisclosureTableRow(DuplicateRow(group: group), isExpanded: expandedBinding(group.id)) {
-                    ForEach(
-                        matches(in: group).map { DuplicateRow(file: $0, groupID: group.id) }.sorted(using: sortOrder)
-                    ) { row in
-                        TableRow(row)
-                    }
-                }
-            }
+            .width(narrowTable ? 72 : 90)
         }
         .contextMenu(forSelectionType: DuplicateRow.ID.self) { ids in
             let paths = files(for: ids).map(\.path)
@@ -145,8 +148,8 @@ struct DuplicateGroupsList: View {
             highlighted = ids
             showsInspector = true
         }
-        .toolbar {
-            ToolbarItem {
+        .workspaceToolbar {
+            WorkspaceToolbarItem {
                 ExpandAllButton(allExpanded: expansion.allBinding(visibleGroups.map(\.id)))
             }
         }
@@ -248,7 +251,7 @@ struct DuplicateInspector: View {
             ItemInspector(name: (file.path as NSString).lastPathComponent, path: file.path) {
                 Section {
                     LabeledContent {
-                        Text(session.isMarked(file.path) ? "Move to Trash" : "Keep")
+                        Text(session.isMarked(file.path) ? "Remove" : "Keep")
                     } label: {
                         Text("This Copy")
                     }

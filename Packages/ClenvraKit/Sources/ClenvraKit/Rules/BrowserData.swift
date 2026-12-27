@@ -35,6 +35,13 @@ public enum Browser: String, Sendable, Hashable, Codable, CaseIterable {
         }
     }
 
+    /// Shared with the browser-owned temporary folders scanned by System Junk.
+    public var cacheFolder: String? {
+        RuleCatalog.browserCaches.first { $0.bundleIdentifier == bundleIdentifier }.map {
+            "Library/Caches/" + $0.folder
+        }
+    }
+
     fileprivate var supportFolder: String? {
         switch self {
         case .safari: nil
@@ -50,13 +57,14 @@ public enum Browser: String, Sendable, Hashable, Codable, CaseIterable {
     }
 }
 
-/// The four independently opt-in kinds of browser data.
+/// The independently opt-in kinds of browser data.
 public enum BrowserDataType: String, Sendable, Hashable, Codable, CaseIterable {
-    case history, cookies, sessions, siteData
+    case caches, history, cookies, sessions, siteData
 
     /// The consequence that must be visible before a user selects this kind of data.
     public var warning: String {
         switch self {
+        case .caches: "Temporary files will be downloaded again."
         case .history:
             "Removes browsing history. Firefox and Zen also keep bookmarks in the history database."
         case .cookies:
@@ -71,6 +79,7 @@ public enum BrowserDataType: String, Sendable, Hashable, Codable, CaseIterable {
     /// The short label for a review-group heading.
     public var displayName: String {
         switch self {
+        case .caches: "Caches"
         case .history: "History"
         case .cookies: "Cookies"
         case .sessions: "Sessions and tabs"
@@ -167,6 +176,8 @@ public enum BrowserDataCatalog {
     private static let chromiumRows: [BrowserDataLocation] = chromiumBrowsers.flatMap { browser in
         [
             BrowserDataLocation(
+                browser: browser, dataType: .caches, root: .profile, relativePaths: ["Cache", "Code Cache", "GPUCache"]),
+            BrowserDataLocation(
                 browser: browser, dataType: .history, root: .profile, relativePaths: chromiumHistory),
             BrowserDataLocation(
                 browser: browser, dataType: .cookies, root: .profile, relativePaths: chromiumCookies),
@@ -180,6 +191,8 @@ public enum BrowserDataCatalog {
     private static let geckoRows: [BrowserDataLocation] = geckoBrowsers.flatMap { browser in
         [
             BrowserDataLocation(
+                browser: browser, dataType: .caches, root: .profile, relativePaths: ["cache2", "startupCache"]),
+            BrowserDataLocation(
                 browser: browser, dataType: .history, root: .profile, relativePaths: geckoHistory,
                 warning: "Removes history and bookmarks stored together in places.sqlite.", removesBookmarks: true),
             BrowserDataLocation(
@@ -192,6 +205,10 @@ public enum BrowserDataCatalog {
     }
 
     private static let safariRows: [BrowserDataLocation] = [
+        BrowserDataLocation(
+            browser: .safari, dataType: .caches,
+            root: .home("Library/Containers/com.apple.Safari/Data/Library/Caches/com.apple.Safari"),
+            relativePaths: ["WebKitCache", "Cache.db", "Cache.db-shm", "Cache.db-wal"]),
         BrowserDataLocation(
             browser: .safari, dataType: .history, root: .home(safariSupport), relativePaths: safariHistory),
         BrowserDataLocation(
@@ -329,11 +346,11 @@ public enum BrowserDataScanner {
     @concurrent public static func scan(
         home: String, policy: ProtectionPolicy,
         ownerState: @escaping @Sendable (String) -> OwnerState,
-        executor: FSExecutor = .shared
+        executor: FSExecutor = .shared, progress: @escaping @Sendable (Int) -> Void = { _ in }
     ) async -> BrowserDataScanResult {
         do {
             return try await executor.run {
-                scanSynchronously(home: home, policy: policy, ownerState: ownerState)
+                scanSynchronously(home: home, policy: policy, ownerState: ownerState, progress: progress)
             }
         } catch {
             return BrowserDataScanResult(profiles: [], groups: [], skipped: [])
@@ -341,7 +358,8 @@ public enum BrowserDataScanner {
     }
 
     private static func scanSynchronously(
-        home: String, policy: ProtectionPolicy, ownerState: @Sendable (String) -> OwnerState
+        home: String, policy: ProtectionPolicy, ownerState: @Sendable (String) -> OwnerState,
+        progress: @Sendable (Int) -> Void
     ) -> BrowserDataScanResult {
         let home = normalize(home)
         var profiles: [BrowserDataProfile] = []
@@ -349,7 +367,28 @@ public enum BrowserDataScanner {
         var skipped: [SkippedPath] = []
         var seenTargets: Set<String> = []
 
-        for browser in Browser.allCases {
+        for (index, browser) in Browser.allCases.enumerated() {
+            guard !Task.isCancelled else { break }
+            defer { progress(index + 1) }
+            // Cache children follow the same browser-owned roots as System Junk. Scan once per
+            // browser even when its profiles have been removed, never once for each profile.
+            if let folder = browser.cacheFolder {
+                let root = join(home, folder)
+                switch readListing(at: root) {
+                case .success(let listing):
+                    let profile = BrowserDataProfile(
+                        browser: browser, path: root, name: browser.displayName, requiresFullDiskAccess: false)
+                    let cache = BrowserDataLocation(
+                        browser: browser, dataType: .caches, root: .profile, relativePaths: listing.entries.map(\.name))
+                    let result = scan(
+                        profile, home: home, policy: policy, ownerState: ownerState, seenTargets: &seenTargets,
+                        locations: [cache])
+                    items += result.items
+                    skipped += result.skipped
+                case .failure(let reason):
+                    if !isMissing(reason) { skipped.append(SkippedPath(path: root, reason: skipReason(reason))) }
+                }
+            }
             let discovered = discoverProfiles(for: browser, home: home)
             profiles.append(contentsOf: discovered.profiles)
             skipped.append(contentsOf: discovered.skipped)
@@ -515,7 +554,7 @@ public enum BrowserDataScanner {
                 }
                 for entry in profilesListing.entries.sorted(by: { $0.name < $1.name }) {
                     let profilePath = join(profilesRoot, entry.name)
-                    if entry.kind == .symlink {
+                    if entry.kind == .symlink || entry.isMountPoint {
                         result.skipped.append(SkippedPath(path: profilePath, reason: .changedDuringScan))
                     } else if entry.kind == .directory {
                         result.profiles.append(
@@ -615,18 +654,22 @@ public enum BrowserDataScanner {
 
     private static func scan(
         _ profile: BrowserDataProfile, home: String, policy: ProtectionPolicy,
-        ownerState: @Sendable (String) -> OwnerState, seenTargets: inout Set<String>
+        ownerState: @Sendable (String) -> OwnerState, seenTargets: inout Set<String>,
+        locations: [BrowserDataLocation]? = nil
     ) -> (items: [BrowserDataItem], skipped: [SkippedPath]) {
         var items: [BrowserDataItem] = []
         var skipped: [SkippedPath] = []
-        for location in BrowserDataCatalog.locations(for: profile.browser) {
+        for location in locations ?? BrowserDataCatalog.locations(for: profile.browser) {
+            if Task.isCancelled { break }
             let root: String
             switch location.root {
             case .profile: root = profile.path
             case .home(let relative): root = join(home, relative)
             }
+            let children: [String: FileEntry]
             switch readListing(at: root) {
             case .success(let listing):
+                children = Dictionary(listing.entries.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
                 if listing.unreadableCount > 0 {
                     skipped.append(SkippedPath(path: root, reason: .unreadableEntries(listing.unreadableCount)))
                 }
@@ -636,13 +679,24 @@ public enum BrowserDataScanner {
             }
 
             for relative in location.relativePaths {
+                if Task.isCancelled { break }
                 let target = join(root, relative)
                 guard !seenTargets.contains(target) else { continue }
-                switch entry(at: target) {
+                // Direct children were already read through SafeWalk. Only nested targets need
+                // another traversal. Re-reading a cache directory for each child is quadratic.
+                let result: Result<FileEntry, SafetyRefusal>
+                if relative.contains("/") {
+                    result = entry(at: target)
+                } else if let child = children[relative] {
+                    result = .success(child)
+                } else {
+                    continue
+                }
+                switch result {
                 case .failure(let refusal):
                     if !isMissing(refusal) { skipped.append(SkippedPath(path: target, reason: skipReason(refusal))) }
                 case .success(let entry):
-                    if entry.kind == .symlink {
+                    if entry.kind == .symlink || entry.isMountPoint {
                         skipped.append(SkippedPath(path: target, reason: .changedDuringScan))
                         continue
                     }
@@ -726,6 +780,10 @@ public enum BrowserDataScanner {
             measurement.skipped.append(SkippedPath(path: path, reason: .unreadableEntries(listing.unreadableCount)))
         }
         for entry in listing.entries {
+            if Task.isCancelled {
+                measurement.hasUnsafeContent = true
+                return
+            }
             let childPath = join(path, entry.name)
             if let reason = ProtectionPolicy.protection(forName: entry.name), measurement.protectedReason == nil {
                 measurement.protectedReason = reason

@@ -6,11 +6,11 @@ import SwiftUI
 /// other drives and network shares. Open, details, and Eject; Eject All touches disk images only, so a backup drive
 /// is never cut off by accident.
 struct DisksView: View {
+    @Environment(OperationFeedback.self) private var feedback
     let session: MountedDisksSession
 
     @State private var selected: MountedDisksSession.Disk.ID?
     @State private var showsInspector = false
-    @State private var notEjected: [String] = []
     @State private var searchText = ""
 
     var body: some View {
@@ -23,17 +23,17 @@ struct DisksView: View {
                         Label {
                             Text("No Other Disks")
                         } icon: {
-                            Image(systemName: "externaldrive")
+                            EmptyPageIcon("externaldrive")
                         }
                     } description: {
                         Text(
                             "Only the startup disk is mounted. Disk images and other drives you connect appear here.")
                     }
                 } else {
-                    ProgressView()
+                    ScanProgressPage("Checking disks…", symbol: "externaldrive")
                 }
             } else if !query.isEmpty, filtered(allDisks).isEmpty {
-                ContentUnavailableView.search(text: query)
+                EmptySearchPage(query: query)
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 24) {
@@ -41,19 +41,18 @@ struct DisksView: View {
                         section("Drives", filtered(session.drives))
                         section("Network", filtered(session.network))
                     }
-                    .padding(20)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     // The grid reflows once when the details panel opens, instead of resizing tiles on every frame of
                     // the panel's slide-in.
                     .transaction { $0.animation = nil }
-                }
+                }.workspaceScrolling()
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityIdentifier("review.results")
         .pageSearch(text: $searchText, prompt: "Search Disks", section: .disks)
-        .toolbar { toolbar }
-        .detailsPanel(isPresented: $showsInspector, width: 300) {
+        .workspaceToolbar { toolbar }
+        .detailsPanel(isPresented: $showsInspector) {
             DiskInspector(disk: allDisks.first { $0.id == selected }) { eject($0) }
         }
         .task { await session.load() }
@@ -62,18 +61,6 @@ struct DisksView: View {
         }
         .onReceive(NSWorkspace.shared.notificationCenter.publisher(for: NSWorkspace.didUnmountNotification)) { _ in
             Task { await session.load() }
-        }
-        .alert(
-            Text("Could not eject"),
-            isPresented: Binding(get: { !notEjected.isEmpty }, set: { if !$0 { notEjected = [] } })
-        ) {
-            Button {
-                notEjected = []
-            } label: {
-                Text("OK")
-            }
-        } message: {
-            Text("\(notEjected.formatted(.list(type: .and))) could not be ejected. A file on it may be open.")
         }
     }
 
@@ -153,7 +140,7 @@ struct DisksView: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItemGroup {
+        WorkspaceToolbarGroup {
             Button {
                 Task { await session.load() }
             } label: {
@@ -165,7 +152,7 @@ struct DisksView: View {
             Button {
                 Task {
                     let failed = await session.ejectAllImages()
-                    notEjected = failed.map(\.volume.name)
+                    report(failed.map(\.volume.name))
                 }
             } label: {
                 ToolbarLabel(title: "Eject All Disk Images", symbol: "eject")
@@ -175,7 +162,7 @@ struct DisksView: View {
             .accessibilityIdentifier("disks.ejectAll")
         }
 
-        ToolbarItem {
+        WorkspaceToolbarItem {
             InspectorToggle(isPresented: $showsInspector)
         }
     }
@@ -184,9 +171,21 @@ struct DisksView: View {
         NSWorkspace.shared.open(disk.volume.id)
     }
 
+    private func report(_ failures: [String]) {
+        if failures.isEmpty {
+            feedback.show(.success, "Eject complete", String(localized: AppSection.disks.title))
+        } else {
+            feedback.show(
+                .failure, "Could not eject",
+                String(
+                    localized:
+                        "\(failures.formatted(.list(type: .and))) could not be ejected. A file on it may be open."))
+        }
+    }
+
     private func eject(_ disk: MountedDisksSession.Disk) {
         Task {
-            if !(await session.eject(disk)) { notEjected = [disk.volume.name] }
+            report(await session.eject(disk) ? [] : [disk.volume.name])
             if selected == disk.id { selected = nil }
         }
     }

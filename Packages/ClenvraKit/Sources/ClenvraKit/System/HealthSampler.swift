@@ -416,6 +416,11 @@ public final class HealthSampler: Sendable {
         return calculateUptime(bootSeconds: Int64(bootTime.tv_sec), currentSeconds: Int64(now.tv_sec))
     }
 
+    static func capacityPercent(nominal: Int, design: Int) -> Int? {
+        guard nominal > 0, design > 0 else { return nil }
+        return Int(min(100, (Double(nominal) / Double(design) * 100).rounded()))
+    }
+
     private static func readBattery() -> BatteryHealth? {
         guard let blob = IOPSCopyPowerSourcesInfo()?.takeRetainedValue() else { return nil }
         guard let list = IOPSCopyPowerSourcesList(blob)?.takeRetainedValue() as? [CFTypeRef],
@@ -441,13 +446,13 @@ public final class HealthSampler: Sendable {
             )?.takeRetainedValue() as? NSNumber {
                 cycleCount = cycleProp.intValue
             }
-            if let maxCapProp = IORegistryEntryCreateCFProperty(
-                service,
-                "MaxCapacity" as CFString,
-                kCFAllocatorDefault,
-                0
-            )?.takeRetainedValue() as? NSNumber {
-                maxCapacity = maxCapProp.intValue
+            // MaxCapacity is the charge scale (100), not the battery's remaining design capacity.
+            if let data = IORegistryEntryCreateCFProperty(service, "BatteryData" as CFString, nil, 0)?
+                .takeRetainedValue() as? [String: Any],
+                let nominal = data["NominalChargeCapacity"] as? Int,
+                let design = data["DesignCapacity"] as? Int
+            {
+                maxCapacity = capacityPercent(nominal: nominal, design: design)
             }
         }
 

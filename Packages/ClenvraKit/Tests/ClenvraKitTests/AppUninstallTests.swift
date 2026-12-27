@@ -108,6 +108,30 @@ struct AppUninstallTests {
         try FileManager.default.contentsOfDirectory(atPath: fixture.path(".Trash")).isEmpty
     }
 
+    @Test("Trash never invokes Homebrew uninstall or zap")
+    func trashSkipsBrewZap() async throws {
+        let app = try fixture.app("org.mozilla.firefox", name: "Firefox")
+        try fixture.file("Library/Caches/org.mozilla.firefox/blob")
+        try fixture.file("Library/Preferences/org.mozilla.firefox.plist")
+        let runner = FakeCommandRunner()
+        runner.stub(
+            brew, ["info", "--json=v2", "--installed", "--cask"],
+            stdout: """
+                {"casks": [{"token": "firefox", "artifacts": [{"app": ["Firefox.app"], "target": "\(app.id)"}]}]}
+                """)
+        runner.stub(brew, ["uninstall", "--cask", "--zap", "firefox"], stdout: "==> Uninstalling Cask firefox\n")
+        let session = session(homebrew: .init(brew: brew, runner: runner, caskroom: fixture.home + "/Caskroom"))
+        await session.load()
+
+        let plans = await session.uninstallPlans(for: [app])
+        #expect(plans.first?.source == .homebrewCask(token: "firefox"))
+
+        let result = await session.uninstall([app], backup: nil, reviewed: plans, mode: .moveToTrash)
+        #expect(result.summary.movedToTrashCount > 0)
+        #expect(result.summary.removedPermanentlyCount == 0)
+        #expect(!runner.commands.contains { $0.arguments.first == "uninstall" })
+    }
+
     @Test("a Homebrew cask is uninstalled with brew --zap as the user, then whatever is left is deleted")
     func uninstallRunsBrewZapThenDeletesRest() async throws {
         let app = try fixture.app("org.mozilla.firefox", name: "Firefox")

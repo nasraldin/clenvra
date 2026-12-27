@@ -52,11 +52,11 @@ extension AppsSession {
     }
 
     /// The plans for `apps`, in order: what each Uninstall would delete, or why it would skip the app.
-    public func uninstallPlans(for apps: [InstalledApp]) async -> [UninstallPlan] {
+    public func uninstallPlans(for apps: [InstalledApp], defaultsOnly: Bool = false) async -> [UninstallPlan] {
         var plans: [UninstallPlan] = []
         for app in apps {
             if Task.isCancelled { break }
-            plans.append(await uninstallPlan(for: app))
+            plans.append(await uninstallPlan(for: app, defaultsOnly: defaultsOnly))
         }
         return plans
     }
@@ -66,7 +66,7 @@ extension AppsSession {
         apps.first { $0.id == app.id }
     }
 
-    func uninstallPlan(for given: InstalledApp) async -> UninstallPlan {
+    func uninstallPlan(for given: InstalledApp, defaultsOnly: Bool = false) async -> UninstallPlan {
         guard let app = inventoryEntry(for: given) else {
             return UninstallPlan(app: given, bundle: nil, items: [], kept: [], source: .direct, skip: .changed)
         }
@@ -77,7 +77,9 @@ extension AppsSession {
             case .running: .running
             case .available: built.bundle == nil ? .changed : nil
             }
-        let deletable = built.items.filter { $0.sharedWith.isEmpty && isSelectable($0) }
+        let deletable =
+            defaultsOnly
+            ? Self.defaultSelection(built.items) : built.items.filter { $0.sharedWith.isEmpty && isSelectable($0) }
         let paths = Set(deletable.map(\.path))
         let source = await InstallSource.detect(
             app: app, homebrewToken: built.homebrewToken, runner: installSourceRunner)
@@ -98,7 +100,8 @@ extension AppsSession {
     ///   refuses one that changed.
     public func uninstall(
         _ apps: [InstalledApp], backup: AppBackup.Scope?, backupFolder: URL? = nil,
-        reviewed: [UninstallPlan]? = nil, dryRun: Bool = false
+        reviewed: [UninstallPlan]? = nil, mode: DeletionMode = .irreversible, defaultsOnly: Bool = false,
+        dryRun: Bool = false
     ) async -> BatchUninstallResult {
         var result = BatchUninstallResult()
         guard !isWorking else { return result }
@@ -110,7 +113,7 @@ extension AppsSession {
         let run = { [self] in
             for given in apps {
                 if Task.isCancelled { break }
-                let current = await uninstallPlan(for: given)
+                let current = await uninstallPlan(for: given, defaultsOnly: defaultsOnly)
                 let app = current.app
                 if let skip = current.skip {
                     result.skipped.append((app.name, skip))
@@ -144,7 +147,9 @@ extension AppsSession {
                         continue
                     }
                 }
-                if !dryRun, let command = homebrewUninstallCommand(for: plan.source) {
+                if !defaultsOnly, mode == .irreversible, !dryRun,
+                    let command = homebrewUninstallCommand(for: plan.source)
+                {
                     if let failure = await runHomebrew(
                         command, app: app, bytes: bundle.reclaimableSize, operationID: operation)
                     {
@@ -152,14 +157,14 @@ extension AppsSession {
                         continue
                     }
                 }
-                let (results, bundleDone) = await removePermanently(
-                    plan, bundle: bundle, dryRun: dryRun, operationID: operation)
+                let (results, bundleDone) = await removePlannedApp(
+                    plan, bundle: bundle, mode: mode, dryRun: dryRun, operationID: operation)
                 result.summary.add(results)
                 if bundleDone {
                     result.removed.append(app.name)
                     removedIDs.insert(app.id)
                     // Only once the app is gone, so a kept app never loses its installer record.
-                    if !dryRun, case .package(let ids) = plan.source {
+                    if !defaultsOnly, mode == .irreversible, !dryRun, case .package(let ids) = plan.source {
                         result.receiptsKept += await forgetInstallerRecords(ids)
                     }
                 } else {
@@ -250,15 +255,15 @@ extension AppsSession {
     }
 
     /// Deletes what is still there of a planned app, for good: the bundle first and, only if it went, the items.
-    private func removePermanently(
-        _ plan: UninstallPlan, bundle: BundleItem, dryRun: Bool, operationID: UUID
+    private func removePlannedApp(
+        _ plan: UninstallPlan, bundle: BundleItem, mode: DeletionMode, dryRun: Bool, operationID: UUID
     ) async -> (results: [DeletionResult], bundleDone: Bool) {
         let app = plan.app
         var results: [DeletionResult] = []
         var bundleDone = true  // a bundle `brew` already removed is done
         if Self.exists(bundle.path) {
             let item = Self.deletionItem(for: app, bundle: bundle)
-            results = await deleter.run([item], mode: .irreversible, dryRun: dryRun, operationID: operationID)
+            results = await deleter.run([item], mode: mode, dryRun: dryRun, operationID: operationID)
             // A bundle an installer placed as root: the helper may delete it, checking it again itself.
             if !dryRun, case .failed(let code)? = results.first?.outcome, code == EACCES || code == EPERM,
                 helperAvailable,
@@ -267,11 +272,12 @@ extension AppsSession {
                     section: .applications)
             {
                 results = await removeThroughHelper(
-                    [system], mode: .irreversible, dryRun: false, operationID: operationID)
+                    [system], mode: mode == .irreversible ? .irreversible : .moveToTrash, dryRun: false,
+                    operationID: operationID)
             }
             bundleDone = results.contains { result in
                 switch result.outcome {
-                case .removedPermanently, .wouldDelete: true
+                case .movedToTrash, .removedPermanently, .wouldDelete: true
                 default: false
                 }
             }
@@ -283,8 +289,10 @@ extension AppsSession {
         // The bundle is gone first, so its launch daemons are orphans by the time the helper looks.
         let system = remaining.filter { $0.handling == .revealOnly }.compactMap { helperItem(for: $0, owner: nil) }
         if bundleDone {
-            results += await deleter.run(owned, mode: .irreversible, dryRun: dryRun, operationID: operationID)
-            results += await removeThroughHelper(system, mode: .irreversible, dryRun: dryRun, operationID: operationID)
+            results += await deleter.run(owned, mode: mode, dryRun: dryRun, operationID: operationID)
+            results += await removeThroughHelper(
+                system, mode: mode == .irreversible ? .irreversible : .moveToTrash, dryRun: dryRun,
+                operationID: operationID)
         } else {
             // Data without its app is worse than an app without its data: keep everything if the bundle stays.
             results += (owned + system).map { DeletionResult(item: $0, outcome: .notAttempted) }

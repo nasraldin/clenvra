@@ -145,6 +145,16 @@ struct SimilarPhotosSessionTests {
         expectEveryGroupKeepsAnImage(session)
     }
 
+    @Test("selecting a filtered set ignores hidden photos and preserves the keeper")
+    func selectMatchingPhotos() async throws {
+        let session = await scanned()
+        let landscape = try #require(group(session, containing: "Pictures/landscape.png"))
+        session.clearSelection()
+        session.selectSuggested(matching: landscapePaths)
+        #expect(session.marked == landscapePaths.subtracting([session.keeper(of: landscape)]))
+        expectEveryGroupKeepsAnImage(session)
+    }
+
     @Test("blurry or dark photos are pre-selected too, except one that is a group's keeper")
     func lowQualityPreselected() async throws {
         let session = await scanned()
@@ -332,13 +342,13 @@ struct SimilarPhotosSessionTests {
 
     // MARK: - Removing
 
-    @Test("marked images move to the Trash; the keeper stays and emptied groups disappear")
-    func moveToTrash() async throws {
+    @Test("moveToTrash honors both removal modes", arguments: [false, true])
+    func moveToTrash(permanent: Bool) async throws {
         let session = await scanned()
 
-        let summary = await session.moveMarkedToTrash()
+        let summary = await session.moveMarkedToTrash(mode: permanent ? .irreversible : .moveToTrash)
 
-        #expect(summary.movedToTrashCount == 3)
+        #expect((permanent ? summary.removedPermanentlyCount : summary.movedToTrashCount) == 3)
         #expect(summary.problems.isEmpty)
         #expect(!exists("Desktop/landscape.jpg") && !exists("Downloads/landscape.jpg") && !exists("Pictures/board.png"))
         #expect(exists("Pictures/landscape.png") && exists("Documents/board.jpg"))

@@ -40,6 +40,91 @@ struct BrowserDataSessionTests {
                 trash: BrowserScratchTrash(directory: path(".Trash"))))
     }
 
+    @Test("Permanent cleanup bypasses Trash only for reviewed files and folders")
+    func permanentCleanup() async throws {
+        let base = "Library/Application Support/Google/Chrome/Default/"
+        try fixture.file(base + "History", bytes: 4096)
+        try fixture.file(base + "Cache/data/file", bytes: 4096)
+        try fixture.file(base + "Cookies", bytes: 4096)
+        let session = makeSession()
+        await session.scan()
+        session.select(.recommended)
+        session.setSelected(true, browser: .chrome, dataType: .history)
+        let preview = await session.clean(mode: .irreversible, dryRun: true)
+        #expect(preview.wouldRemoveCount == 2)
+        #expect(FileManager.default.fileExists(atPath: path(base + "History")))
+        let result = await session.clean(mode: .irreversible)
+        #expect(result.removedPermanentlyCount == 2)
+        #expect(result.movedToTrashCount == 0)
+        #expect(result.problems.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: path(base + "History")))
+        #expect(!FileManager.default.fileExists(atPath: path(base + "Cache")))
+        #expect(FileManager.default.fileExists(atPath: path(base + "Cookies")))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: path(".Trash")).isEmpty)
+        #expect(session.selection.isEmpty)
+    }
+
+    @Test("Permanent cleanup refuses a replaced file and reports the problem")
+    func permanentRefusal() async throws {
+        let base = "Library/Application Support/Google/Chrome/Default/History"
+        try fixture.file(base, bytes: 4096)
+        let session = makeSession()
+        await session.scan()
+        session.select(.all)
+        try FileManager.default.moveItem(atPath: path(base), toPath: path(base + ".old"))
+        try fixture.file(base, bytes: 4096)
+        let result = await session.clean(mode: .irreversible)
+        #expect(result.problems.count == 1)
+        #expect(result.removedPermanentlyCount == 0)
+        #expect(FileManager.default.fileExists(atPath: path(base)))
+    }
+
+    @Test("Cancelling the scan never publishes partial results or selects data")
+    func cancelScan() async throws {
+        try fixture.file("Library/Caches/Google/Chrome/Default/Cache/file", bytes: 512)
+        let session = makeSession()
+        let task = Task { await session.scan() }
+        task.cancel()
+        await task.value
+        #expect(session.phase == .idle)
+        #expect(session.items.isEmpty)
+        #expect(session.selection.isEmpty)
+        await session.scan()
+        #expect(session.items.count == 1)
+    }
+
+    @Test("Browser cleanup presets, mixed selection and Trash rescan stay inside the reviewed roots")
+    func browserCleanupFlow() async throws {
+        let cache = "Library/Caches/Google/Chrome/Default"
+        let profile = "Library/Application Support/Google/Chrome/Default"
+        try fixture.file(cache + "/Cache/data", bytes: 8192)
+        for file in ["History", "Cookies", "Web Data", "Login Data"] {
+            try fixture.file(profile + "/" + file, bytes: 400)
+        }
+        try fixture.file("Library/Caches/com.apple.Safari/Cache.db", bytes: 512)
+        let session = makeSession(running: [Browser.safari.bundleIdentifier])
+        await session.scan()
+        #expect(session.completedBrowsers == Browser.allCases.count)
+        #expect(session.selection.isEmpty)
+        session.select(.recommended)
+        #expect(session.selection == [path(cache)])
+        session.select(.none)
+        #expect(session.selection.isEmpty)
+        session.select(.all)
+        #expect(session.selectedCount == 3)
+        session.setSelected(false, browser: .chrome, dataType: .history)
+        #expect(session.selection == [path(cache), path(profile + "/Cookies")])
+        _ = await session.clean()
+        #expect(session.selection.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: path(cache)))
+        #expect(!FileManager.default.fileExists(atPath: path(profile + "/Cookies")))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: path(".Trash")).count == 2)
+        for file in ["History", "Web Data", "Login Data"] {
+            #expect(FileManager.default.fileExists(atPath: path(profile + "/" + file)))
+        }
+        #expect(session.items.contains { $0.browser == .safari && $0.status == .inUse })
+    }
+
     @Test("scan never selects browser data and selection is explicit per data type")
     func optInSelection() async throws {
         let root = "Library/Application Support/Google/Chrome/Default"

@@ -4,10 +4,17 @@ import SwiftUI
 
 /// Choose folders → scan → review groups (one copy always kept) → confirm → move extra copies to the Trash.
 struct DuplicatesView: View {
+    @Environment(OperationFeedback.self) private var feedback
+
+    private func scan() async {
+        await session.scan()
+        feedback.scan(
+            .duplicates, count: session.groups.reduce(0) { $0 + $1.files.count }, bytes: session.markedBytes,
+            skipped: session.unreadableCount, cancelled: !session.lastScanWasComplete)
+    }
     @State private var session: DuplicatesSession
     @State private var isShowingOptions = false
     @State private var isConfirming = false
-    @State private var shownSummary: ShownDuplicatesSummary?
     @State private var previewURL: URL?
     @State private var highlighted: Set<DuplicateRow.ID> = []
     @State private var showsInspector = false
@@ -21,25 +28,34 @@ struct DuplicatesView: View {
         VStack(spacing: 0) { content }
             .accessibilityElement(children: .contain)
             .pageSearch(text: $query, prompt: "Search by Name or Location", section: .duplicates)
-            .toolbar { toolbar }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+            .workspaceToolbar { toolbar }
+            .workspaceFooter {
                 if !session.groups.isEmpty {
-                    SelectionStatusBar(
-                        count: session.markedCount, bytes: session.markedBytes,
-                        working: session.phase == .removing ? "Moving to the Trash…" : nil)
+                    let filter = AppSearch.normalized(query)
+                    let eligible = session.groups.flatMap { group in
+                        let kept = group.files.filter { !session.marked.contains($0.path) }
+                        return group.files.filter {
+                            (kept.count > 1 || session.marked.contains($0.path))
+                                && (filter.isEmpty || $0.path.localizedStandardContains(filter))
+                        }.map(\.path)
+                    }
+                    TableSelectionFooter(
+                        page: "duplicates", selected: session.marked, eligible: Set(eligible),
+                        bytes: session.markedBytes, busy: session.phase != .ready,
+                        selectTitle: "Select All Except One Copy",
+                        update: { paths in
+                            if paths.isEmpty { session.unmarkAll() } else { session.markCopies(in: paths) }
+                        }, review: { isConfirming = true })
                 }
             }
-            .detailsPanel(isPresented: $showsInspector, width: 280) {
+            .detailsPanel(isPresented: $showsInspector) {
                 DuplicateInspector(session: session, highlighted: highlighted)
             }
             .sheet(isPresented: $isConfirming) {
-                ConfirmCleanupSheet(count: session.markedCount, bytes: session.markedBytes) {
+                ConfirmCleanupSheet(paths: session.marked, bytes: session.markedBytes, symbol: "doc.on.doc") { mode in
                     isConfirming = false
-                    Task { shownSummary = ShownDuplicatesSummary(summary: await session.moveMarkedToTrash()) }
+                    Task { feedback.cleanup(await session.moveMarkedToTrash(mode: mode)) }
                 }
-            }
-            .sheet(item: $shownSummary) { shown in
-                CleanupResultSheet(summary: shown.summary, isPreview: false)
             }
             .quickLookPreview($previewURL)
             .task { await session.loadDefaultRoots() }
@@ -68,7 +84,7 @@ struct DuplicatesView: View {
         switch session.phase {
         case .idle:
             DuplicatesStartView(session: session) {
-                Task { await session.scan() }
+                Task { await scan() }
             }
         case .scanning(let progress):
             DuplicatesProgressView(progress: progress) {
@@ -79,7 +95,11 @@ struct DuplicatesView: View {
                 Label {
                     Text("No duplicates found")
                 } icon: {
-                    Image(systemName: "checkmark.circle")
+                    if session.lastScanWasComplete {
+                        PageSuccessMark()
+                    } else {
+                        EmptyPageIcon("stop.circle", color: .secondary)
+                    }
                 }
             } description: {
                 if session.lastScanWasComplete {
@@ -99,11 +119,11 @@ struct DuplicatesView: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItemGroup {
+        WorkspaceToolbarGroup {
             ScanButton(
                 isScanning: { if case .scanning = session.phase { true } else { false } }(),
                 isDisabled: session.phase == .removing || session.roots.isEmpty,
-                scan: { Task { await session.scan() } }, stop: { session.cancelScan() })
+                scan: { Task { await scan() } }, stop: { session.cancelScan() })
 
             Menu {
                 Button {
@@ -146,31 +166,25 @@ struct DuplicatesView: View {
             .help(Text("Choose the folders to search and the smallest file size"))
             .disabled(session.phase == .idle)
             .popover(isPresented: $isShowingOptions, arrowEdge: .bottom) {
-                DuplicatesSearchOptions(session: session)
-                    .frame(width: 380, height: 420)
+                DuplicatesSearchOptions(session: session, inPopover: true)
             }
         }
 
         ToolbarSpacer(.fixed)
 
-        ToolbarItem {
+        WorkspaceToolbarItem {
             PrimaryActionButton(
-                help: "Review and move the checked copies to the Trash (⌘⌫)",
+                help: "Review selected items (⌘⌫)",
                 isDisabled: session.phase != .ready || session.markedCount == 0
             ) {
                 isConfirming = true
             }
         }
 
-        ToolbarItem {
+        WorkspaceToolbarItem {
             InspectorToggle(isPresented: $showsInspector)
         }
     }
-}
-
-private struct ShownDuplicatesSummary: Identifiable {
-    let id = UUID()
-    let summary: CleanupSummary
 }
 
 /// First screen: what will be searched, and the button to start.
@@ -179,22 +193,11 @@ private struct DuplicatesStartView: View {
     let start: () -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
+        FolderSearchStart(
+            section: .duplicates, explanation: "One copy of every file is always kept.",
+            buttonTitle: "Find Duplicates", canStart: !session.roots.isEmpty, start: start
+        ) {
             DuplicatesSearchOptions(session: session)
-            HStack {
-                Text("One copy of every file is always kept.")
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button(action: start) {
-                    Text("Find Duplicates")
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .keyboardShortcut(.defaultAction)
-                .disabled(session.roots.isEmpty)
-            }
-            .padding(16)
-            .statusBarBackground()
         }
     }
 }
@@ -205,25 +208,13 @@ private struct DuplicatesProgressView: View {
     let cancel: () -> Void
 
     var body: some View {
-        VStack(spacing: 12) {
-            ProgressView()
-                .controlSize(.large)
-            title
-                .font(.headline)
-            detail
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-            Button(action: cancel) {
-                Text("Stop")
-            }
-            .keyboardShortcut(.cancelAction)
+        ScanProgressPage(title: title, symbol: "doc.on.doc", stopTitle: "Stop", stop: cancel) {
+            detail.foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("duplicates.progress")
     }
 
-    @ViewBuilder private var title: some View {
+    private var title: Text {
         switch progress.phase {
         case .listing: Text("Looking for files…")
         case .grouping: Text("Comparing file sizes…")

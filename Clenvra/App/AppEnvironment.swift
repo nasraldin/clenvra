@@ -33,6 +33,7 @@ final class AppEnvironment {
     /// Available once the login-shell PATH is known (tools from Homebrew, nvm, volta… live there).
     private(set) var toolSession: ToolStorageSession?
 
+    let virtualMachinesSession = VirtualMachinesSession()
     @ObservationIgnored private(set) lazy var cleanupSession = makeSession(for: .cleanup)
     @ObservationIgnored private(set) lazy var developerSession = makeSession(for: .developer)
     @ObservationIgnored private(set) lazy var storageSession = StorageView.makeSession(environment: self)

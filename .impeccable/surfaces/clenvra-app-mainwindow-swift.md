@@ -9,14 +9,10 @@ related_targets: ["Clenvra/Features/Overview/OverviewView.swift"]
 Operate. Inspect disk usage, run a scan and choose a destination for review.
 
 ## Direction contract
-THESIS — A calibrated storage instrument with readable rows replaces the scattered dashboard tiles.
+THESIS — Identify the Mac, check live resource use and scan for cleanup opportunities.
 
-OWN-WORLD — System paper and graphite, deep ocean blue for measured space and selection, amber estimates, SF Symbols, aligned tabular figures and fine divisions.
+FIRST VIEWPORT — Mac image and specifications alongside Scan Everything. Disk, battery, network and recent cleanup on one side, memory composition and CPU and GPU usage histories on the other. Keep Scan Areas and its progress visible below the shared grid. Present recommendations and secondary volumes on demand.
 
-STORY — Read the capacity scale, scan, watch individual areas resolve, then open the exact result. Preserve the review boundary.
+FORM — Use the supplied Mac dashboard references, native typography and adaptive system colors. Mirror columns in Arabic. Keep device identifiers in the details popover.
 
-FIRST VIEWPORT — Grouped sidebar, a wide graduated capacity scale with keyed quantities, a scan action at the trailing edge above five aligned rows, then recommendations and health. Selection changes update the footer in place.
-
-FORM — Disk Utility meets a measuring scale, third direction. seed:ad68f1c7f4f762d1
-
-FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance
+FINISH — Check the minimum and wide windows, English and right-to-left Arabic, and light and dark appearances.

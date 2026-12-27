@@ -5,15 +5,16 @@ import SwiftUI
 /// Which apps may use the camera, microphone, screen, files and other protected services, grouped by service, with
 /// Revoke through Apple's `tccutil` for apps listed by bundle ID.
 struct PermissionsView: View {
+    @Environment(OperationFeedback.self) private var feedback
     let session: PermissionsSession
 
+    @State private var checked: Set<String> = []
     @State private var highlighted: Set<PermissionRow.ID> = []
     @State private var showsInspector = false
     private let groups = ExpandedGroups("permissions")
     @State private var clients: [String: PermissionClient] = [:]
     @State private var revoking: [PermissionGrant] = []
     /// Grants that are still there after Revoke.
-    @State private var failed: [PermissionGrant] = []
     /// The selection holds only programs listed by path, which only System Settings can change.
     @State private var notRevocable: PermissionGrant?
     @State private var isRevoking = false
@@ -23,14 +24,24 @@ struct PermissionsView: View {
     var body: some View {
         table
             .pageState(isShown: visibleGroups.isEmpty) { placeholder }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if session.phase == .ready, !session.unreadableScopes.isEmpty {
-                    partialNote
+            .workspaceFooter {
+                if session.phase == .ready {
+                    VStack(spacing: 4) {
+                        if !session.unreadableScopes.isEmpty { partialNote }
+                        if !session.grants.isEmpty {
+                            TableSelectionFooter(
+                                page: "permissions", selected: Set(checkedGrants.map(\.id)),
+                                eligible: Set(visibleGroups.flatMap(\.grants).filter(session.canRevoke).map(\.id)),
+                                bytes: nil, busy: isRevoking, actionTitle: "Revoke…", symbol: "lock.slash",
+                                showsSize: false,
+                                update: { checked = $0 }, review: { askToRevoke(checkedGrants) })
+                        }
+                    }
                 }
             }
             .pageSearch(text: $searchText, prompt: "Search Permissions", section: .permissions)
-            .toolbar { toolbar }
-            .detailsPanel(isPresented: $showsInspector, width: 300) {
+            .workspaceToolbar { toolbar }
+            .detailsPanel(isPresented: $showsInspector) {
                 PermissionInspector(
                     grant: highlightedGrants.count == 1 ? highlightedGrants.first : nil, session: session,
                     client: highlightedGrants.first.map(client), revoke: { askToRevoke([$0]) })
@@ -50,31 +61,6 @@ struct PermissionsView: View {
                 }
             } message: { grants in
                 revokeMessage(grants)
-            }
-            .alert(
-                failed.count == 1
-                    ? Text("Could not revoke this permission") : Text("Could not revoke \(failed.count) permissions"),
-                isPresented: Binding(get: { !failed.isEmpty }, set: { if !$0 { failed = [] } }),
-                presenting: failed.first
-            ) { grant in
-                Button {
-                    NSWorkspace.shared.open(PermissionService.settingsURL(grant.service))
-                } label: {
-                    Text("Open Privacy Settings")
-                }
-                Button(role: .cancel) {
-                    failed = []
-                } label: {
-                    Text("OK")
-                }
-            } message: { grant in
-                if failed.count == 1 {
-                    Text(
-                        "\(client(for: grant).name) still has access to \(String(localized: PermissionService.title(grant.service))). Change it in System Settings."
-                    )
-                } else {
-                    Text("These apps still have access. Change them in System Settings.")
-                }
             }
             .alert(
                 Text("This permission cannot be revoked here"),
@@ -114,7 +100,21 @@ struct PermissionsView: View {
         Task {
             let results = await session.revoke(grants)
             isRevoking = false
-            failed = grants.filter { results[$0.id] != .revoked }
+            let failed = grants.filter { results[$0.id] != .revoked }
+            if let grant = failed.first {
+                let title: LocalizedStringResource =
+                    failed.count == 1
+                    ? "Could not revoke this permission" : "Could not revoke \(failed.count) permissions"
+                let message: LocalizedStringResource =
+                    failed.count == 1
+                    ? "\(client(for: grant).name) still has access to \(String(localized: PermissionService.title(grant.service))). Change it in System Settings."
+                    : "These apps still have access. Change them in System Settings."
+                feedback.show(
+                    failed.count == grants.count ? .failure : .partial, title, String(localized: message),
+                    settingsURL: PermissionService.settingsURL(grant.service))
+            } else {
+                feedback.show(.success, "Permissions revoked", String(localized: "\(grants.count) items"))
+            }
         }
     }
 
@@ -139,21 +139,13 @@ struct PermissionsView: View {
     @ViewBuilder private var placeholder: some View {
         switch session.phase {
         case .idle, .loading:
-            ProgressView {
-                Text("Reading permissions…")
-            }
+            ScanProgressPage("Reading permissions…", symbol: "lock.shield")
         case .needsAccess:
-            ContentUnavailableView {
-                Label {
-                    Text("Allow Full Disk Access")
-                } icon: {
-                    Image(systemName: "lock.shield")
-                }
-            } description: {
-                Text(
+            WorkspacePrompt(
+                symbol: "lock.shield", title: "Allow Full Disk Access",
+                description:
                     "macOS keeps the list of app permissions private. Allow Full Disk Access for Clenvra, then refresh."
-                )
-            } actions: {
+            ) {
                 if let url = FullDiskAccess.settingsURL {
                     Button {
                         NSWorkspace.shared.open(url)
@@ -168,13 +160,13 @@ struct PermissionsView: View {
                     Label {
                         Text("No Permissions")
                     } icon: {
-                        Image(systemName: "hand.raised")
+                        EmptyPageIcon("hand.raised")
                     }
                 } description: {
                     Text("No app has access to your camera, microphone, screen or other protected data.")
                 }
             } else {
-                ContentUnavailableView.search(text: query)
+                EmptySearchPage(query: query)
             }
         }
     }
@@ -196,7 +188,7 @@ struct PermissionsView: View {
             Spacer()
         }
         .font(.callout)
-        .padding(.horizontal, 20)
+        .padding(.horizontal, WorkspaceLayout.inset)
         .padding(.vertical, 8)
         .statusBarBackground()
     }
@@ -204,11 +196,25 @@ struct PermissionsView: View {
     // MARK: - Table
 
     private var table: some View {
-        Table(of: PermissionRow.self, selection: $highlighted) {
+        let visible = visibleGroups
+        let data = WorkspaceRows(
+            visible, header: { PermissionRow(service: $0.service, count: $0.grants.count) },
+            expanded: { expandedBinding($0.service) }, children: { $0.grants.map(PermissionRow.init(grant:)) })
+        return WorkspaceTable(data, selection: $highlighted) {
             TableColumn(Text("Name")) { row in
-                PermissionNameCell(row: row, client: row.grant.map(client))
+                TableNameCell(
+                    name: Text(PermissionService.title(row.service)), expanded: data.expansion[row.id],
+                    check: {
+                        let grants = row.grant.map { [$0] } ?? visible.first { $0.service == row.service }?.grants ?? []
+                        TableCheck(
+                            label: Text("Select to revoke"), ids: grants.filter(session.canRevoke).map(\.id),
+                            selected: $checked
+                        )
+                        .disabled(isRevoking)
+                    }
+                ) { PermissionNameCell(row: row, client: row.grant.map(client)) }
             }
-            .width(min: 220, ideal: 320)
+            .width(min: 170, ideal: 170)
 
             TableColumn(Text("Since")) { row in
                 if let date = row.grant?.lastModified {
@@ -219,19 +225,8 @@ struct PermissionsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .width(min: 100, ideal: 130)
+            .width(130)
 
-        } rows: {
-            ForEach(visibleGroups, id: \.service) { entry in
-                DisclosureTableRow(
-                    PermissionRow(service: entry.service, count: entry.grants.count),
-                    isExpanded: expandedBinding(entry.service)
-                ) {
-                    ForEach(entry.grants.map(PermissionRow.init(grant:))) { row in
-                        TableRow(row)
-                    }
-                }
-            }
         }
         .contextMenu(forSelectionType: PermissionRow.ID.self) { ids in
             contextMenu(for: ids)
@@ -287,17 +282,17 @@ struct PermissionsView: View {
     // MARK: - Toolbar
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItemGroup {
+        WorkspaceToolbarGroup {
             Button {
-                askToRevoke(highlightedGrants)
+                askToRevoke(checkedGrants.isEmpty ? highlightedGrants : checkedGrants)
             } label: {
                 ToolbarLabel(title: "Revoke", symbol: "hand.raised.slash")
             }
             .help(Text("Remove the selected permissions. macOS asks again the next time the app needs them."))
-            .disabled(isRevoking || highlightedGrants.isEmpty)
+            .disabled(isRevoking || (highlightedGrants.isEmpty && checkedGrants.isEmpty))
         }
 
-        ToolbarItemGroup {
+        WorkspaceToolbarGroup {
             Button {
                 Task { await session.load() }
             } label: {
@@ -311,12 +306,16 @@ struct PermissionsView: View {
                 .disabled(visibleGroups.isEmpty)
         }
 
-        ToolbarItem {
+        WorkspaceToolbarItem {
             InspectorToggle(isPresented: $showsInspector)
         }
     }
 
     // MARK: - Data
+
+    private var checkedGrants: [PermissionGrant] {
+        session.grants.filter { checked.contains($0.id) && session.canRevoke($0) }
+    }
 
     private var highlightedGrants: [PermissionGrant] { session.grants.filter { highlighted.contains($0.id) } }
 
@@ -415,10 +414,10 @@ private struct PermissionNameCell: View {
         if let grant = row.grant, let client {
             // Icon and text side by side, and who the grant is for under the name: an empty cell on the group rows
             // would be an unlabelled element.
-            HStack(spacing: 6) {
+            HStack(spacing: TableRowLayout.gap) {
                 Image(nsImage: client.icon)
                     .resizable()
-                    .frame(width: 16, height: 16)
+                    .frame(width: TableRowLayout.icon, height: TableRowLayout.icon)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: client.name)
@@ -451,23 +450,13 @@ private struct PermissionInspector: View {
     var body: some View {
         if let grant, let client {
             Form {
-                Section {
-                    VStack(spacing: 8) {
-                        Image(nsImage: client.icon)
-                            .resizable()
-                            .frame(width: 64, height: 64)
-                            .accessibilityHidden(true)
-                        Text(verbatim: client.name)
-                            .font(.headline)
-                            .multilineTextAlignment(.center)
-                        Label {
-                            Text(PermissionService.title(grant.service))
-                        } icon: {
-                            Image(systemName: PermissionService.symbol(grant.service))
-                        }
-                        .foregroundStyle(.secondary)
+                InspectorHeader(name: client.name, icon: client.icon) {
+                    Label {
+                        Text(PermissionService.title(grant.service))
+                    } icon: {
+                        Image(systemName: PermissionService.symbol(grant.service))
                     }
-                    .frame(maxWidth: .infinity)
+                    .foregroundStyle(.secondary)
                 }
 
                 Section {
@@ -530,13 +519,13 @@ private struct PermissionInspector: View {
                     }
                 }
             }
-            .formStyle(.grouped)
+            .formStyle(.grouped).workspaceScrolling(.native)
         } else {
             ContentUnavailableView {
                 Label {
                     Text("No Selection")
                 } icon: {
-                    Image(systemName: "sidebar.trailing")
+                    EmptyPageIcon("sidebar.trailing")
                 }
             } description: {
                 Text("Select an app to see the permission and change it.")

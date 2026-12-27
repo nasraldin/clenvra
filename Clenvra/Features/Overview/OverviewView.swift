@@ -2,16 +2,48 @@ import AppKit
 import ClenvraKit
 import SwiftUI
 
-/// The landing screen: disks, a read-only "Scan Everything", up to five recommendations and a health line.
-/// It never deletes anything; every tile and row leads to the section where the user reviews and acts.
+/// Size the dashboard from the detail pane, independent of screen resolution or sidebar width.
+struct OverviewLayout {
+    let height: CGFloat
+    var compact: Bool { height < 636 }
+    var spacious: Bool { height >= 830 }
+    private var expansion: CGFloat { min(1, max(0, (height - 680) / 235)) }
+    var gap: CGFloat { height < 540 ? 4 : compact ? 6 : 8 + (5 * expansion).rounded() }
+    var inset: CGFloat { height < 540 ? 4 : compact ? 5 : 7 + (6 * expansion).rounded() }
+    var spacing: CGFloat { height < 540 ? 1 : compact ? 2 : 4 + (4 * expansion).rounded() }
+    var ring: CGFloat { compact ? 64 : 76 + (16 * expansion).rounded() }
+    var chartHeight: CGFloat { compact ? 14 : 18 + (24 * expansion).rounded() }
+}
+
+extension View {
+    func overviewCard(_ layout: OverviewLayout) -> some View {
+        padding(.horizontal, layout.compact ? 12 : 16)
+            .padding(.vertical, layout.inset)
+            .background {
+                RoundedRectangle(cornerRadius: WorkspaceLayout.radius)
+                    .fill(WorkspaceLayout.fill)
+            }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var overviewLayout = OverviewLayout(height: 720)
+}
+
+/// Mac details, live metrics and read-only scans.
+/// Review and removal stay in the destination sections.
 struct OverviewView: View {
+    @Environment(OperationFeedback.self) private var feedback
     let environment: AppEnvironment
     let navigate: (AppSection) -> Void
 
     @State private var volumes: [Volume] = []
     @State private var fullDiskAccess = FullDiskAccess.Status.unknown
     @State private var helperUpdateFailed = false
+    @State private var showingDisks = false
+    @State private var showingRecommendations = false
     @State private var searchText = ""
+    @Environment(\.scenePhase) private var phase
     @Environment(SearchRouter.self) private var router: SearchRouter?
 
     var body: some View {
@@ -30,7 +62,9 @@ struct OverviewView: View {
     /// Opens the page a search result belongs to, with the result's text in that page's search field.
     private func open(_ entry: SearchEntry) {
         guard let section = AppSection(rawValue: entry.destination) else { return }
-        if let router {
+        if section == .overview {
+            searchText = ""
+        } else if let router {
             router.open(section, query: entry.query)
         } else {
             navigate(section)
@@ -38,26 +72,67 @@ struct OverviewView: View {
     }
 
     private var dashboard: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                VStack(alignment: .leading, spacing: 12) {
-                    disks
-                    OverviewHealthLine(
-                        health: environment.systemSession.health, startupVolume: startupVolume, navigate: navigate)
+        GeometryReader { pane in
+            let layout = OverviewLayout(
+                height: pane.size.height
+                    + (fullDiskAccess == .notGranted ? 0 : 36)
+                    - (environment.helperNeedsUpdate ? 90 : 0)
+                    - (hasScanned ? 24 : 0))
+            // Allow overflow for large accessibility text without clipping controls.
+            ScrollView {
+                VStack(spacing: layout.gap) {
+                    if fullDiskAccess == .notGranted { fullDiskAccessNote(layout) }
+                    MacHeader(volume: startupVolume) {
+                        if hasUnscannedAreas {
+                            Button {
+                                startScan(rescan: false)
+                            } label: {
+                                Label("Scan Everything", systemImage: "viewfinder").padding(.horizontal, 6)
+                            }
+                            .controlSize(layout.compact ? .regular : .large)
+                            .buttonStyle(.borderedProminent)
+                            .disabled(isScanning)
+                            .accessibilityIdentifier("overview.scanEverything")
+                        }
+                    }
+                    MacDashboard(
+                        session: environment.systemSession,
+                        volume: startupVolume, navigate: navigate)
+                    OverviewScanList(environment: environment, navigate: navigate) {
+                        if hasScanned && (!isScanning || !recommendations.isEmpty) {
+                            Button("Recommendations", systemImage: "list.bullet") { showingRecommendations = true }
+                                .controlSize(.small)
+                                .accessibilityIdentifier("overview.showRecommendations")
+                                .popover(isPresented: $showingRecommendations) {
+                                    recommendationsSection
+                                }
+                        }
+                    }
+                    .overviewCard(layout)
+                    if environment.helperNeedsUpdate { helperUpdateNote }
                 }
-                scanSection
-                if hasScanned { recommendationsSection }
-                if environment.helperNeedsUpdate { helperUpdateNote }
-                if fullDiskAccess == .notGranted { fullDiskAccessNote }
-            }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 20)
-            .frame(maxWidth: 1040)
-            .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity, minHeight: pane.size.height)
+                .environment(\.overviewLayout, layout)
+            }.workspaceScrolling()
+                .scrollBounceBehavior(.basedOnSize)
         }
         .pageSearch(text: $searchText, prompt: "Search Clenvra", section: .overview)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+        .workspaceToolbar {
+            if volumes.contains(where: { ($0.isRealDisk && !$0.isRoot) || $0.kind == .diskImage }) {
+                WorkspaceToolbarItem(placement: .primaryAction) {
+                    Button {
+                        showingDisks = true
+                    } label: {
+                        ToolbarLabel(title: "Mounted Disks", symbol: "externaldrive")
+                    }
+                    .popover(isPresented: $showingDisks) {
+                        AppPopover(title: Text("Mounted Disks"), identifier: "overview.disks") {
+                            disks
+                        }
+                    }
+                }
+            }
+            WorkspaceToolbarItem(placement: .primaryAction) {
                 Button {
                     startScan(rescan: true)
                 } label: {
@@ -68,38 +143,51 @@ struct OverviewView: View {
                 .accessibilityIdentifier("overview.rescan")
             }
         }
-        .task {
-            await environment.systemSession.refreshHealth()
-            await refreshVolumes()
-            fullDiskAccess = await FullDiskAccess.currentStatus(home: environment.home)
+        .task(id: phase) {
+            if volumes.isEmpty || phase == .active { await refreshVolumes() }
+        }
+        .task(id: phase) {
+            guard phase != .background else { return }
+            // Recheck immediately on return from Settings, even if the previous check was granted.
+            while !Task.isCancelled {
+                let status = await FullDiskAccess.currentStatus(home: environment.home)
+                guard !Task.isCancelled else { return }
+                fullDiskAccess = status
+                guard status == .notGranted else { return }
+                try? await Task.sleep(for: .seconds(4))
+            }
         }
     }
 
     // MARK: - Disks
 
     private var disks: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ForEach(volumes.filter(\.isRealDisk)) { volume in
-                VolumeRow(volume: volume, featured: volume.isRoot)
+        VStack(alignment: .leading, spacing: 10) {
+            ForEach(volumes.filter { $0.isRealDisk && !$0.isRoot }) { volume in
+                VolumeRow(volume: volume)
+                    .popoverGroup()
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("overview.volume")
-            }
-            if volumes.isEmpty {
-                ProgressView().controlSize(.small)
             }
             // Disk images (installers and the like) are not disks you own; they are listed on their own page.
             let images = volumes.filter { $0.kind == .diskImage }.count
             if images > 0 {
                 Button {
+                    showingDisks = false
                     navigate(.disks)
                 } label: {
                     Label {
-                        Text("\(images) disk images are mounted")
+                        if images == 1 {
+                            Text("1 disk image is mounted")
+                        } else {
+                            Text("\(images) disk images are mounted")
+                        }
                     } icon: {
                         Image(systemName: "externaldrive.badge.plus")
                     }
                 }
                 .buttonStyle(.link)
+                .popoverGroup()
                 .accessibilityIdentifier("overview.diskImages")
             }
         }
@@ -118,36 +206,6 @@ struct OverviewView: View {
     private var hasScanned: Bool { areaStates.contains(.done) }
     private var hasUnscannedAreas: Bool { areaStates.contains(.notRun) }
 
-    private var scanSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Scan Areas").font(.title2.bold())
-                Spacer()
-                if hasUnscannedAreas {
-                    Button {
-                        startScan(rescan: false)
-                    } label: {
-                        Label("Scan Everything", systemImage: "viewfinder").padding(.horizontal, 6)
-                    }
-                    .controlSize(.large)
-                    .buttonStyle(.borderedProminent)
-                    .disabled(isScanning)
-                    .accessibilityIdentifier("overview.scanEverything")
-                }
-            }
-            if !hasScanned {
-                Text(
-                    "Looks through caches, developer data, startup items and security settings. It only reads: nothing is deleted until you review it in its section."
-                )
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            }
-            OverviewScanList(environment: environment, navigate: navigate)
-                .reviewGroup()
-        }
-    }
-
     /// Runs the areas that have not run yet, or every idle area on Rescan, all at once.
     private func startScan(rescan: Bool) {
         let areas = OverviewArea.allCases.filter { area in
@@ -157,6 +215,26 @@ struct OverviewView: View {
         guard !areas.isEmpty else { return }
         Task {
             await OverviewArea.run(areas, in: environment)
+            let completed = areas.filter { $0.state(in: environment) == .done }.count
+            let scans = areas.compactMap { area -> CleanupSession? in
+                switch area {
+                case .cleanup: environment.cleanupSession
+                case .developer: environment.developerSession
+                default: nil
+                }
+            }
+            let groups = scans.flatMap(\.groups)
+            let items = groups.flatMap(\.candidates)
+            if groups.isEmpty {
+                feedback.show(
+                    completed == areas.count ? .success : .partial,
+                    completed == areas.count ? "Scan complete" : "Scan incomplete",
+                    String(localized: "\(completed) areas scanned"))
+            } else {
+                feedback.scan(
+                    .overview, count: items.count, bytes: items.reduce(0) { $0 + $1.reclaimableSize },
+                    skipped: groups.reduce(areas.count - completed) { $0 + $1.skipped.count })
+            }
             await refreshVolumes()
         }
     }
@@ -167,27 +245,26 @@ struct OverviewView: View {
         OverviewRecommendations.make(OverviewInputs.make(environment: environment, startupVolume: startupVolume))
     }
 
-    @ViewBuilder
     private var recommendationsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Recommendations").font(.title2.bold())
-            let tiles = recommendations
-            if tiles.isEmpty {
-                Label {
-                    Text("Nothing needs your attention right now.")
-                } icon: {
-                    Image(systemName: "checkmark.circle")
-                }
-                .foregroundStyle(.secondary)
+        let items = recommendations
+        return AppPopover(title: Text("Recommendations"), identifier: "overview.recommendations") {
+            if items.isEmpty {
+                Label("Nothing needs your attention right now.", systemImage: "checkmark.circle")
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 12)
             } else {
                 VStack(spacing: 0) {
-                    ForEach(tiles) { tile in
-                        if tile.id != tiles.first?.id { Divider().padding(.leading, 36) }
-                        OverviewRecommendationRow(
-                            recommendation: tile, tool: tool(for: tile), navigate: navigate)
+                    ForEach(items) { item in
+                        if item.id != items.first?.id {
+                            Divider().padding(.leading, PopoverRow.textInset)
+                        }
+                        OverviewRecommendationRow(recommendation: item, tool: tool(for: item)) { section in
+                            showingRecommendations = false
+                            navigate(section)
+                        }
                     }
                 }
-                .reviewGroup()
+                .popoverGroup(verticalInset: 3)
                 .accessibilityIdentifier("overview.recommendations")
             }
         }
@@ -217,27 +294,33 @@ struct OverviewView: View {
         }
     }
 
-    private var fullDiskAccessNote: some View {
-        notice(symbol: "lock.shield", title: "Full Disk Access is off") {
-            Text(
-                "Without it, scans skip some protected folders, such as Safari and Mail data. Clenvra only reads them, and nothing is deleted without your review."
-            )
+    private func fullDiskAccessNote(_ layout: OverviewLayout) -> some View {
+        notice(symbol: "exclamationmark.triangle.fill", title: "Full Disk Access is off", tint: .orange) {
+            if !layout.compact {
+                Text("Scans skip protected folders. Allow access to include Safari and Mail data.")
+            }
         } action: {
             if let url = FullDiskAccess.settingsURL {
                 Button("Open Privacy Settings…") { NSWorkspace.shared.open(url) }
                     .accessibilityIdentifier("overview.fullDiskAccess")
             }
         }
+        .padding(.vertical, layout.spacious ? 10 : 5)
+        .background(.orange.opacity(0.10), in: .rect(cornerRadius: 14))
+        .overlay { RoundedRectangle(cornerRadius: 14).strokeBorder(.orange.opacity(0.32)) }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("overview.fullDiskAccessAlert")
     }
 
     private func notice(
-        symbol: String, title: LocalizedStringResource,
+        symbol: String, title: LocalizedStringResource, tint: Color = .secondary,
         @ViewBuilder details: () -> some View, @ViewBuilder action: () -> some View
     ) -> some View {
         HStack(spacing: 12) {
             Image(systemName: symbol)
                 .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.secondary)
+                .symbolRenderingMode(.monochrome)
+                .foregroundStyle(tint)
                 .frame(width: 24)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {

@@ -6,6 +6,8 @@ import SwiftUI
 /// Extensions and plug-ins that add code to macOS or other apps, in collapsible groups. Only the user's own plug-in
 /// bundles can be removed; everything else is shown so the user knows it is there, and can be revealed in Finder.
 struct PluginsView: View {
+    @Environment(\.narrowTable) private var narrowTable
+    @Environment(OperationFeedback.self) private var feedback
     let session: PluginsSession
 
     @State private var highlighted: Set<PluginRow.ID> = []
@@ -14,7 +16,6 @@ struct PluginsView: View {
     private var query: String { AppSearch.normalized(searchText) }
     @State private var showsInspector = false
     @State private var isConfirming = false
-    @State private var shownSummary: ShownPluginSummary?
     @State private var scanned: Date?
     /// Table rows, built when the scan, search or sort changes (never while scrolling: with Apple's items shown
     /// there are hundreds).
@@ -76,26 +77,29 @@ struct PluginsView: View {
                     Text("Are you sure you want to quit \(target.name)? Unsaved changes may be lost.")
                 }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+            .workspaceFooter {
                 if session.removableCount > 0 {
-                    SelectionStatusBar(
-                        count: session.selectedCount, bytes: session.selectedBytes,
-                        working: session.phase == .removing ? "Moving to the Trash…" : nil, scanned: scanned)
+                    TableSelectionFooter(
+                        page: "plugins", selected: session.selection,
+                        eligible: Set(tableGroups.flatMap(\.removableIDs)), bytes: session.selectedBytes, busy: isBusy,
+                        scanned: scanned,
+                        update: { ids in
+                            for id in session.selection.symmetricDifference(ids) { session.toggle(id) }
+                        }, review: { isConfirming = true })
                 }
             }
             .pageSearch(text: $searchText, prompt: "Search Extensions", section: .extensions)
-            .toolbar { toolbar }
-            .detailsPanel(isPresented: $showsInspector, width: 290) {
+            .workspaceToolbar { toolbar }
+            .detailsPanel(isPresented: $showsInspector) {
                 inspector
             }
             .sheet(isPresented: $isConfirming) {
-                ConfirmCleanupSheet(count: session.selectedCount, bytes: session.selectedBytes) {
+                ConfirmCleanupSheet(
+                    paths: session.selectedPaths, bytes: session.selectedBytes, symbol: "puzzlepiece.extension"
+                ) { mode in
                     isConfirming = false
-                    Task { shownSummary = ShownPluginSummary(summary: await session.remove()) }
+                    Task { feedback.cleanup(await session.remove(mode: mode)) }
                 }
-            }
-            .sheet(item: $shownSummary) { shown in
-                CleanupResultSheet(summary: shown.summary, isPreview: false)
             }
     }
 
@@ -104,6 +108,8 @@ struct PluginsView: View {
     private func scan() {
         Task {
             await session.scan()
+            feedback.scan(
+                .extensions, count: session.groups.reduce(0) { $0 + $1.items.count }, skipped: session.issues.count)
             scanned = .now
         }
     }
@@ -121,15 +127,14 @@ struct PluginsView: View {
                 }
                 .font(.callout)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
+                .workspaceBar()
                 Divider()
             }
             table
                 .accessibilityIdentifier("review.results")
                 .accessibilityLabel(Text(AppSection.extensions.title))
         }
-        .pageState(isShown: tableGroups.isEmpty) { state }
+        .pageState(isShown: session.phase == .scanning || tableGroups.isEmpty) { state }
     }
 
     @ViewBuilder private var state: some View {
@@ -142,10 +147,8 @@ struct PluginsView: View {
                 scan()
             }
         } else if session.phase == .scanning {
-            ProgressView {
-                Text("Looking for extensions and plug-ins…")
-            }
-            .accessibilityIdentifier("review.scanning")
+            ScanProgressPage("Looking for extensions and plug-ins…", symbol: "puzzlepiece.extension")
+                .accessibilityIdentifier("review.scanning")
         } else {
             Group {
                 if query.isEmpty {
@@ -153,13 +156,13 @@ struct PluginsView: View {
                         Label {
                             Text("No extensions or plug-ins found")
                         } icon: {
-                            Image(systemName: "puzzlepiece.extension")
+                            EmptyPageIcon("puzzlepiece.extension")
                         }
                     } description: {
                         Text("Turn on Show Apple Items to see the ones built into macOS.")
                     }
                 } else {
-                    ContentUnavailableView.search(text: query)
+                    EmptySearchPage(query: query)
                 }
             }
             .accessibilityElement(children: .contain)
@@ -169,10 +172,13 @@ struct PluginsView: View {
     }
 
     private var table: some View {
-        Table(of: PluginRow.self, selection: $highlighted, sortOrder: $sortOrder) {
+        let data = WorkspaceRows(
+            tableGroups, header: { $0.header }, expanded: { expandedBinding($0.kind) }, children: { $0.rows })
+        return WorkspaceTable(data, selection: $highlighted, sortOrder: $sortOrder) {
             TableColumn(Text("Name"), value: \.name) { row in
-                HStack(spacing: 6) {
-                    checkbox(for: row)
+                TableNameCell(
+                    name: Text(row.kind.title), expanded: data.expansion[row.id], check: { checkbox(for: row) }
+                ) {
                     if let item = row.item {
                         PluginNameCell(item: item)
                         if let app = row.appName {
@@ -186,7 +192,7 @@ struct PluginsView: View {
                     }
                 }
             }
-            .width(min: 220, ideal: 320)
+            .width(min: 140, ideal: 140)
 
             TableColumn(Text("Status")) { row in
                 if let item = row.item {
@@ -196,7 +202,7 @@ struct PluginsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .width(min: 110, ideal: 150)
+            .width(narrowTable ? 92 : 150)
 
             TableColumn(Text("Size"), value: \.size) { row in
                 if row.size > 0 {
@@ -204,15 +210,7 @@ struct PluginsView: View {
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
-            .width(min: 70, ideal: 90)
-        } rows: {
-            ForEach(tableGroups) { group in
-                DisclosureTableRow(group.header, isExpanded: expandedBinding(group.kind)) {
-                    ForEach(group.rows) { row in
-                        TableRow(row)
-                    }
-                }
-            }
+            .width(narrowTable ? 72 : 90)
         }
         .contextMenu(forSelectionType: PluginRow.ID.self) { ids in
             let items = items(for: ids)
@@ -237,28 +235,19 @@ struct PluginsView: View {
     }
 
     @ViewBuilder private func checkbox(for row: PluginRow) -> some View {
-        if let item = row.item {
-            Toggle(
-                isOn: Binding(
-                    get: { session.selection.contains(item.id) },
-                    set: { if $0 != session.selection.contains(item.id) { session.toggle(item.id) } })
-            ) {
-                Text("Include \(item.name)")
-            }
-            .toggleStyle(.checkbox)
-            .labelsHidden()
-            .disabled(!session.canSelect(item))
-        } else if let group = tableGroups.first(where: { $0.kind == row.kind }), !group.removableIDs.isEmpty {
-            Toggle(
-                isOn: Binding(
-                    get: { group.removableIDs.allSatisfy(session.selection.contains) },
-                    set: { session.setSelected($0, kind: group.kind) })
-            ) {
-                Text("Include all \(Text(group.kind.title))")
-            }
-            .toggleStyle(.checkbox)
-            .labelsHidden()
+        let ids =
+            row.item.map { session.canSelect($0) ? [$0.id] : [] }
+            ?? tableGroups.first(where: { $0.kind == row.kind })?.removableIDs ?? []
+        let checks = ids.map { id in
+            Binding(
+                get: { session.selection.contains(id) },
+                set: { value in
+                    if value != session.selection.contains(id) { session.toggle(id) }
+                })
         }
+        TableCheck(
+            label: row.item.map { Text("Include \($0.name)") } ?? Text("Include all \(Text(row.kind.title))"),
+            checks: checks)
     }
 
     @ViewBuilder private var inspector: some View {
@@ -385,7 +374,7 @@ struct PluginsView: View {
                 "Security or management software. Removing it here would weaken that protection: turn it off in its own app, or ask your administrator."
         }
         if item.handling == .removable {
-            return "Remove it with the Remove button: it goes to the Trash, so you can put it back."
+            return "Choose Delete to review this item before removing it."
         }
         switch item.kind {
         case .appExtension:
@@ -405,7 +394,7 @@ struct PluginsView: View {
     // MARK: - Toolbar
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItemGroup {
+        WorkspaceToolbarGroup {
             Toggle(isOn: Binding(get: { session.showsAppleItems }, set: { session.showsAppleItems = $0 })) {
                 ToolbarLabel(title: "Show Apple Items", symbol: "apple.logo")
             }
@@ -430,13 +419,13 @@ struct PluginsView: View {
 
         ToolbarSpacer(.fixed)
 
-        ToolbarItem {
+        WorkspaceToolbarItem {
             PrimaryActionButton(isDisabled: isBusy || session.selection.isEmpty) {
                 isConfirming = true
             }
         }
 
-        ToolbarItem {
+        WorkspaceToolbarItem {
             InspectorToggle(isPresented: $showsInspector)
         }
     }
@@ -451,7 +440,7 @@ struct PluginsView: View {
             guard !matching.isEmpty else { return nil }
             return PluginTableGroup(
                 header: PluginRow(group: group), rows: matching.map(PluginRow.init(item:)).sorted(using: order),
-                removableIDs: group.items.filter(session.canSelect).map(\.id))
+                removableIDs: matching.filter(session.canSelect).map(\.id))
         }
         itemsByID = Dictionary(
             session.groups.flatMap(\.items).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -554,7 +543,7 @@ private struct PluginNameCell: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .frame(width: 16, height: 16)
+            .frame(width: TableRowLayout.icon, height: TableRowLayout.icon)
             .accessibilityHidden(true)
             Text(verbatim: item.name)
                 .lineLimit(1)
@@ -637,11 +626,6 @@ extension PluginItem.Handling {
             "Installed by macOS, an app or an administrator. Clenvra shows it so you know it is there; remove it from the app it belongs to."
         }
     }
-}
-
-private struct ShownPluginSummary: Identifiable {
-    let id = UUID()
-    let summary: CleanupSummary
 }
 
 extension PluginItem.Kind {

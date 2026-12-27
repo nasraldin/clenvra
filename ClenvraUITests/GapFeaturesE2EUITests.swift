@@ -19,12 +19,12 @@ final class GapFeaturesE2EUITests: XCTestCase {
         return app
     }
 
-    /// Confirms the open review sheet (its default button), then closes the result sheet that replaces it.
+    /// Confirms the chosen action in the review sheet, then dismisses the cleanup notification.
     @MainActor
-    private func confirmAndFinish(in app: XCUIApplication) {
+    private func confirmAndFinish(in app: XCUIApplication, action: String = "cleanup.trash") {
         XCTAssertTrue(app.sheets.firstMatch.waitForExistence(timeout: 10), "No confirmation sheet")
-        app.typeKey(.return, modifierFlags: [])
-        let done = app.sheets.buttons["Done"].firstMatch
+        app.buttons[action].firstMatch.click()
+        let done = app.buttons["operation.dismiss"].firstMatch
         XCTAssertTrue(done.waitForExistence(timeout: 120), "No result after confirming")
         done.click()
         XCTAssertTrue(app.sheets.firstMatch.waitForNonExistence(timeout: 10), "The result sheet did not close")
@@ -38,6 +38,8 @@ final class GapFeaturesE2EUITests: XCTestCase {
         let checkbox = app.checkBoxes["Include com.example.foo"].firstMatch
         XCTAssertTrue(checkbox.waitForExistence(timeout: 30), "The trashed app's data was not listed")
         checkbox.click()
+        let dismiss = app.buttons["operation.dismiss"].firstMatch
+        if dismiss.exists { dismiss.click() }
         app.buttons["page.primaryAction"].firstMatch.click()
         confirmAndFinish(in: app)
         XCTAssertTrue(checkbox.waitForNonExistence(timeout: 30), "The leftover is still listed after removal")
@@ -53,8 +55,10 @@ final class GapFeaturesE2EUITests: XCTestCase {
         // Never preselected (it cannot be undone). Other preselected VM caches go too; the VM is disposable.
         XCTAssertEqual(checkbox.value as? Int, 0, "A drive's Trash item was preselected")
         checkbox.click()
+        let dismiss = app.buttons["operation.dismiss"].firstMatch
+        if dismiss.exists { dismiss.click() }
         app.buttons["page.primaryAction"].firstMatch.click()
-        confirmAndFinish(in: app)
+        confirmAndFinish(in: app, action: "cleanup.delete")
         XCTAssertTrue(checkbox.waitForNonExistence(timeout: 30), "The item is still listed after emptying")
     }
 
@@ -62,13 +66,14 @@ final class GapFeaturesE2EUITests: XCTestCase {
     func testBlurryAndDarkPhotos() {
         let app = startApp()
         open(section: "similarPhotos", in: app)
+        app.buttons["review.scan"].firstMatch.click()
         let find = app.buttons["Find Similar Photos"].firstMatch
         XCTAssertTrue(find.waitForExistence(timeout: 10))
         find.click()
         let section = app.descendants(matching: .any)["similarPhotos.lowQuality"].firstMatch
         XCTAssertTrue(section.waitForExistence(timeout: 180), "No blurry or dark photos were listed")
         // A checkbox of the low-quality section, by its label (the section header does not contain the grid).
-        let mark = app.checkBoxes["Move photo2-dark.jpg to the Trash"].firstMatch
+        let mark = app.checkBoxes["Select photo2-dark.jpg for removal"].firstMatch
         XCTAssertTrue(mark.waitForExistence(timeout: 10), "No checkbox for the dark test photo")
         // A scan selects suggestions by default. Start empty before choosing the single fixture.
         let choose = app.toolbars.descendants(matching: .any)["Choose Photos"].firstMatch
@@ -80,6 +85,8 @@ final class GapFeaturesE2EUITests: XCTestCase {
         XCTAssertEqual(mark.value as? Int, 0)
         mark.click()
         XCTAssertEqual(mark.value as? Int, 1)
+        let dismiss = app.buttons["operation.dismiss"].firstMatch
+        if dismiss.exists { dismiss.click() }
         app.buttons["page.primaryAction"].firstMatch.click()
         confirmAndFinish(in: app)
     }
@@ -90,16 +97,27 @@ final class GapFeaturesE2EUITests: XCTestCase {
         open(section: "developerTools", in: app)
         let check = app.buttons["review.scan"].firstMatch
         if check.waitForExistence(timeout: 10) { check.click() }
-        let row = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "label CONTAINS 'xrOS 27.0 Simulator runtime'")).firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 120), "The xrOS runtime was not listed")
-        // The row is one accessibility element; "Clean…" is its trailing button.
-        row.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.5)).click()
+        let expand = app.buttons["page.expandAll"].firstMatch
+        XCTAssertTrue(expand.wait(for: \.isEnabled, toEqual: true, timeout: 120))
+        let scanning = app.descendants(matching: .any)["review.scanning"].firstMatch
+        XCTAssertTrue(scanning.waitForNonExistence(timeout: 120))
+        if expand.label == "Expand All" { expand.click() }
+        let clean = app.buttons.matching(
+            NSPredicate(
+                format:
+                    "identifier BEGINSWITH 'tools.clean.simulators.runtime.' AND value == 'xrOS 27.0 Simulator runtime'"
+            )
+        ).firstMatch
+        XCTAssertTrue(clean.waitForExistence(timeout: 120), "The xrOS runtime was not listed")
+        clean.click()
         let run = app.buttons["Run"].firstMatch
         XCTAssertTrue(run.waitForExistence(timeout: 10), "No confirmation for the runtime")
         run.click()
+        let details = app.buttons["operation.details"].firstMatch
+        XCTAssertTrue(details.waitForExistence(timeout: 300), "No tool report")
+        details.click()
         let done = app.buttons["Done"].firstMatch
-        XCTAssertTrue(done.waitForExistence(timeout: 300), "The runtime removal did not finish")
+        XCTAssertTrue(done.waitForExistence(timeout: 10), "The runtime removal did not finish")
         XCTAssertTrue(app.staticTexts["Finished"].exists, "simctl reported a failure")
         done.click()
     }
@@ -108,6 +126,7 @@ final class GapFeaturesE2EUITests: XCTestCase {
     func testPermissionsPageReads() {
         let app = startApp()
         open(section: "permissions", in: app)
+        app.buttons["review.scan"].firstMatch.click()
         // The test build has no Full Disk Access in the VM: the page must say so, never show an empty list.
         let prompt = app.staticTexts["Allow Full Disk Access"].firstMatch
         let list = app.outlines.matching(NSPredicate(format: "identifier != 'Sidebar'")).firstMatch

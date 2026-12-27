@@ -40,9 +40,9 @@ struct SimilarPhotoComparison: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("page.inspector")
+        }.workspaceScrolling()
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("page.inspector")
     }
 
     @ViewBuilder private func summary(_ photo: SimilarPhoto, keeper: SimilarPhoto?) -> some View {
@@ -66,7 +66,7 @@ struct SimilarPhotoComparison: View {
                 } label: {
                     Text("Keep This Instead")
                 }
-                .help(Text("Keep this photo and select the other photos of its group to move to the Trash."))
+                .help(Text("Keep this photo and select the others for removal."))
                 .accessibilityIdentifier("similarPhotos.keepInstead")
             }
             if !isKeeper {
@@ -81,7 +81,7 @@ struct SimilarPhotoComparison: View {
                     Button {
                         session.setMarked(true, path: photo.path)
                     } label: {
-                        Text("Move to Trash")
+                        Text("Select for Removal")
                     }
                     .disabled(!session.canMark(photo.path))
                 }

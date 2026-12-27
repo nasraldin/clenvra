@@ -30,6 +30,8 @@ public final class StartupSession {
 
     public private(set) var items: [LaunchItem] = []
     public private(set) var isLoading = false
+    /// A successful scan can find no startup items.
+    public private(set) var hasLoaded = false
     /// Labels launchd keeps from starting in this login (`launchctl print-disabled gui/<uid>`).
     public private(set) var disabledInLogin: Set<String> = []
     /// Labels launchd keeps from starting for the whole Mac (`launchctl print-disabled system`).
@@ -75,6 +77,7 @@ public final class StartupSession {
             }
             return (items, snapshots)
         }
+        hasLoaded = read != nil
         items = read?.0 ?? []
         reviewed = read?.1 ?? [:]
         isLoading = false
@@ -246,9 +249,9 @@ public final class StartupSession {
     }
 
     /// Stops the agent for this login session, then moves its plist to the Trash (so it does not start again).
-    public func remove(_ item: LaunchItem) async -> RemovalOutcome {
+    public func remove(_ item: LaunchItem, mode: DeletionMode = .moveToTrash) async -> RemovalOutcome {
         guard canRemove(item) else { return .notAllowed }
-        if item.domain != .userAgent { return await removeThroughHelper(item) }
+        if item.domain != .userAgent { return mode == .moveToTrash ? await removeThroughHelper(item) : .notAllowed }
 
         let stop = Command(
             executable: "/bin/launchctl", arguments: ["bootout", "gui/\(userID)", item.plistPath], timeout: .seconds(15)
@@ -266,8 +269,8 @@ public final class StartupSession {
         let deletion = DeletionItem(
             path: item.plistPath, ruleRoot: (item.plistPath as NSString).deletingLastPathComponent,
             expected: snapshot, ownerBundleID: nil, freedBytes: 0, section: .startup)
-        let outcome = await deleter.run([deletion], mode: .moveToTrash).first?.outcome ?? .notAttempted
-        guard case .movedToTrash = outcome else { return .refused(outcome) }
+        let outcome = await deleter.run([deletion], mode: mode).first?.outcome ?? .notAttempted
+        guard outcome.isMovedToTrash || outcome == .removedPermanently else { return .refused(outcome) }
         items.removeAll { $0.id == item.id }
         return .removed
     }
@@ -292,7 +295,7 @@ public final class StartupSession {
             outcome = .notAttempted
         }
         await deleter.recordPrivileged([DeletionResult(item: deletion, outcome: outcome)], operationID: operationID)
-        guard case .movedToTrash = outcome else { return .refused(outcome) }
+        guard outcome.isMovedToTrash || outcome == .removedPermanently else { return .refused(outcome) }
         items.removeAll { $0.id == item.id }
         return .removed
     }

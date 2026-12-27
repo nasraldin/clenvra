@@ -3,13 +3,14 @@ import SwiftUI
 
 /// One capacity bar per mounted volume, plus the scan-target picker (Space Map).
 struct VolumeBarsView: View {
+    @Environment(OperationFeedback.self) private var feedback
     let session: StorageSession
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             ViewThatFits(in: .vertical) {
                 volumeList.fixedSize(horizontal: false, vertical: true)
-                ScrollView { volumeList }.frame(height: 136)
+                ScrollView { volumeList }.workspaceScrolling().frame(height: 136)
             }
             .frame(maxHeight: 136)
             HStack {
@@ -38,16 +39,17 @@ struct VolumeBarsView: View {
     }
 
     private var isScanning: Bool { session.isChangingTarget }
-    private var targetBinding: Binding<ScanTarget> { session.targetBinding }
+    private var targetBinding: Binding<ScanTarget> { session.targetBinding(feedback) }
 }
 
 /// The scan location as a toolbar menu, for Large & Old Files (Space Map shows it under the disks).
 struct ScanTargetMenu: View {
+    @Environment(OperationFeedback.self) private var feedback
     let session: StorageSession
 
     var body: some View {
         Menu {
-            Picker(selection: session.targetBinding) {
+            Picker(selection: session.targetBinding(feedback)) {
                 ForEach(session.targets) { target in
                     TargetLabel(target: target).tag(target)
                 }
@@ -73,13 +75,13 @@ extension StorageSession {
     }
 
     /// Choosing another target scans it at once.
-    fileprivate var targetBinding: Binding<ScanTarget> {
+    fileprivate func targetBinding(_ feedback: OperationFeedback) -> Binding<ScanTarget> {
         Binding(
             get: { self.target },
             set: { target in
                 guard target != self.target else { return }
                 self.select(target)
-                Task { await self.scan() }
+                Task { await feedback.scanStorage(self, section: .storage) }
             })
     }
 }

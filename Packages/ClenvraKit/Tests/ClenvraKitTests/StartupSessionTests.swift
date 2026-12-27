@@ -91,6 +91,18 @@ struct StartupSessionTests {
                 log: ActivityLog(directory: fixture.url("log")), trash: StartupTrash(directory: path(".Trash"))))
     }
 
+    @Test("an empty startup scan still completes")
+    func emptyScan() async throws {
+        for folder in ["home/Library/LaunchAgents", "system/LaunchDaemons"] {
+            try FileManager.default.removeItem(at: fixture.url(folder))
+        }
+        let session = session()
+        #expect(!session.hasLoaded)
+        await session.load(installedApps: [])
+        #expect(session.items.isEmpty)
+        #expect(session.hasLoaded)
+    }
+
     @Test("items whose program is missing are listed first and flagged")
     func orphansFirst() async {
         let session = session()

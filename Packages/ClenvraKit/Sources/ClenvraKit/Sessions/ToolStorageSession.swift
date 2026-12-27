@@ -26,6 +26,7 @@ public final class ToolStorageSession {
     }
 
     public private(set) var phase = Phase.idle
+    public private(set) var lastScanned: Date?
     public private(set) var rows: [ToolStorage] = []
     public private(set) var lastRun: Run?
     /// Rows checked for "Clean N Tools…"; only rows with a cleanup command can be checked.
@@ -68,6 +69,7 @@ public final class ToolStorageSession {
         rows = found.sorted { $0.index < $1.index }.flatMap(\.rows)
         // A tool that is gone, or no longer offers a command, cannot stay checked.
         checked = checked.filter(isCheckable)
+        lastScanned = .now
         phase = .ready
     }
 

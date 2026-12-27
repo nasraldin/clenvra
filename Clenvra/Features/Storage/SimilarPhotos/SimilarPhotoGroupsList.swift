@@ -31,7 +31,7 @@ struct SimilarPhotoGroupsList: View {
     var body: some View {
         list
             .pageState(isShown: visibleGroups.isEmpty && !Self.matches(session.lowQualityPhotos, query)) {
-                ContentUnavailableView.search(text: query)
+                EmptySearchPage(query: query)
             }
     }
 
@@ -45,37 +45,30 @@ struct SimilarPhotoGroupsList: View {
                         Image(systemName: "exclamationmark.triangle")
                     }
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
                 }
                 SimilarPhotosSkippedList(skipped: session.skipped)
-                    .padding(.horizontal, 16)
-                    .padding(.top, 12)
                 if !session.lowQualityPhotos.isEmpty, Self.matches(session.lowQualityPhotos, query) {
                     LowQualityPhotosSection(
                         session: session, focusedPath: $focusedPath, previewURL: $previewURL,
                         showsInspector: $showsInspector, isExpanded: isExpanded(SimilarPhotoGroupsList.lowQualityID))
                     Divider()
-                        .padding(.horizontal, 16)
                 }
                 ForEach(visibleGroups) { group in
                     SimilarPhotoGroupSection(
                         group: group, session: session, focusedPath: $focusedPath, previewURL: $previewURL,
                         showsInspector: $showsInspector, isExpanded: isExpanded(group.id))
                     Divider()
-                        .padding(.horizontal, 16)
                 }
             }
-            .padding(.bottom, 12)
-        }
-        .focusable()
-        .focusEffectDisabled()
-        .onKeyPress(.space) {
-            guard let focusedPath else { return .ignored }
-            previewURL = previewURL == nil ? URL(filePath: focusedPath) : nil
-            return .handled
-        }
-        .disabled(session.phase == .removing)
+        }.workspaceScrolling()
+            .focusable()
+            .focusEffectDisabled()
+            .onKeyPress(.space) {
+                guard let focusedPath else { return .ignored }
+                previewURL = previewURL == nil ? URL(filePath: focusedPath) : nil
+                return .handled
+            }
+            .disabled(session.phase == .removing)
     }
 }
 
@@ -107,6 +100,7 @@ struct SimilarPhotosSkippedList: View {
                 }
             }
             .foregroundStyle(.secondary)
+            .disclosureGroupStyle(TableDisclosureStyle(name: Text("Skipped photos")))
             .accessibilityIdentifier("similarPhotos.skipped")
         }
     }
@@ -141,8 +135,8 @@ private struct SimilarPhotoGroupSection: View {
         } label: {
             header
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .disclosureGroupStyle(TableDisclosureStyle(name: Text("\(group.photos.count) similar photos")))
+        .padding(.vertical, WorkspaceLayout.gap)
     }
 
     private var keeperName: String { (session.keeper(of: group) as NSString).lastPathComponent }
@@ -217,8 +211,8 @@ private struct LowQualityPhotosSection: View {
         } label: {
             header
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 14)
+        .disclosureGroupStyle(TableDisclosureStyle(name: Text("Blurry or Dark Photos")))
+        .padding(.vertical, WorkspaceLayout.gap)
         .accessibilityIdentifier("similarPhotos.lowQuality")
     }
 
@@ -274,7 +268,7 @@ private struct SimilarPhotoCell: View {
                     get: { session.isMarked(photo.path) },
                     set: { session.setMarked($0, path: photo.path) })
             ) {
-                Text("Move to Trash")
+                Text("Remove")
                     .font(.caption)
             }
             .toggleStyle(.checkbox)
@@ -284,7 +278,7 @@ private struct SimilarPhotoCell: View {
                     ? Text("This photo is kept. To remove it, choose Keep This Instead on another photo of its group.")
                     : Text("One photo in every group is always kept.")
             )
-            .accessibilityLabel(Text("Move \(name) to the Trash"))
+            .accessibilityLabel(Text("Select \(name) for removal"))
             .accessibilityIdentifier("similarPhotos.mark")
             Text(verbatim: name)
                 .font(.caption)
@@ -337,7 +331,7 @@ private struct SimilarPhotoCell: View {
                         }
                     }
                     .foregroundStyle(.red)
-                    .help(Text("Selected to move to the Trash. Click the photo to compare it with the one kept."))
+                    .help(Text("Selected for removal. Click to compare with the photo you’re keeping."))
                 }
             }
             .contentShape(Rectangle())

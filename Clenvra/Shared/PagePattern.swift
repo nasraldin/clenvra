@@ -83,6 +83,77 @@ struct ExpandAllButton: View {
     }
 }
 
+/// Keep each empty page's symbol and give wide and tall glyphs the same visual bounds.
+struct EmptyPageIcon: View {
+    let symbol: String
+    let color: Color
+
+    init(_ symbol: String, color: Color = .instrument) {
+        self.symbol = symbol
+        self.color = color
+    }
+
+    var body: some View {
+        Image(systemName: symbol)
+            .resizable().scaledToFit()
+            .fontWeight(.light)
+            .symbolRenderingMode(.monochrome)
+            .foregroundStyle(color)
+            .frame(width: 112, height: 100)
+            .accessibilityHidden(true)
+    }
+}
+
+struct EmptySearchPage: View {
+    let query: String
+
+    var body: some View {
+        ContentUnavailableView {
+            Label {
+                Text("No Results")
+            } icon: {
+                EmptyPageIcon("magnifyingglass")
+            }
+        } description: {
+            Text(verbatim: query).lineLimit(2).truncationMode(.middle)
+        }
+    }
+}
+
+/// The large success mark for a completed page with nothing left to review.
+struct PageSuccessMark: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        Circle()
+            .strokeBorder(lineWidth: 2)
+            .frame(width: 126, height: 126)
+            .overlay {
+                Image(systemName: "checkmark")
+                    .resizable()
+                    .fontWeight(.regular)
+                    .frame(width: 56, height: 44)
+                    .offset(y: 3)
+            }
+            .foregroundStyle(scheme == .dark ? Color.green : Color(red: 0.18, green: 0.52, blue: 0.2))
+            .accessibilityHidden(true)
+    }
+}
+
+/// One optical size and alignment box for window navigation and commands.
+struct NavigationSymbol: View {
+    let name: String
+
+    var body: some View {
+        Image(systemName: name)
+            .font(.system(size: 16, weight: .medium))
+            .imageScale(.medium)
+            .symbolRenderingMode(.monochrome)
+            .frame(width: 22, height: 22)
+            .accessibilityHidden(true)
+    }
+}
+
 /// A toolbar button's label: the icon alone, or icon and name when the person turns on
 /// Settings › General › Show Names in the Toolbar.
 struct ToolbarLabel: View {
@@ -90,30 +161,39 @@ struct ToolbarLabel: View {
 
     let title: LocalizedStringResource
     let symbol: String
+    var iconOnly = false
+    @State private var hovered = false
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.headerWidth) private var headerWidth
     @AppStorage(ToolbarLabel.showsTitlesKey) private var showsTitles = false
 
     var body: some View {
         let label = Label {
             Text(title)
         } icon: {
-            Image(systemName: symbol)
-                .fontWeight(.medium)
+            NavigationSymbol(name: symbol)
                 .contentTransition(.symbolEffect(.replace))
                 .feedbackMotion(value: symbol)
         }
-        if showsTitles {
-            label.labelStyle(.titleAndIcon)
-        } else {
-            label.labelStyle(.iconOnly)
+        Group {
+            if showsTitles && !iconOnly && headerWidth >= 1400 {
+                label.labelStyle(.titleAndIcon)
+            } else {
+                label.labelStyle(.iconOnly)
+            }
         }
+        .padding(.horizontal, 5)
+        .frame(minWidth: WorkspaceLayout.iconButtonSize, minHeight: WorkspaceLayout.iconButtonSize)
+        .workspaceNavigationStyle(hovered: hovered && enabled)
+        .onHover { hovered = $0 }
     }
 }
 
 /// The page's completing action: the one prominent toolbar button.
 struct PrimaryActionButton: View {
-    var title: LocalizedStringResource = "Move to Trash…"
+    var title: LocalizedStringResource = "Delete…"
     var symbol = "trash"
-    var help: LocalizedStringResource = "Review and move the selected items to the Trash (⌘⌫)"
+    var help: LocalizedStringResource = "Review selected items (⌘⌫)"
     let isDisabled: Bool
     let action: () -> Void
 
@@ -121,47 +201,11 @@ struct PrimaryActionButton: View {
         Button(action: action) {
             ToolbarLabel(title: title, symbol: symbol)
         }
-        .buttonStyle(.borderedProminent)
+        .buttonStyle(.plain)
         .keyboardShortcut(.delete, modifiers: .command)
         .help(Text(help))
         .disabled(isDisabled)
         .accessibilityIdentifier("page.primaryAction")
-    }
-}
-
-/// A details panel on the trailing side of the page. Drawn by the page itself rather than with the system inspector:
-/// on macOS 27 the system inspector, inside a split view's detail column, collapses the sidebar for a moment each time
-/// it opens.
-struct DetailsPanel<Panel: View>: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Binding var isPresented: Bool
-    let width: CGFloat
-    @ViewBuilder let panel: Panel
-
-    func body(content: Content) -> some View {
-        HStack(spacing: 0) {
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            if isPresented {
-                HStack(spacing: 0) {
-                    // Reserve a whole point so the adjacent table gets a pixel-aligned viewport.
-                    Divider().frame(width: 1)
-                    panel
-                        .frame(width: width)
-                        .frame(maxHeight: .infinity)
-                }
-                .transition(.move(edge: .trailing).combined(with: .opacity))
-            }
-        }
-        .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: isPresented)
-    }
-}
-
-extension View {
-    func detailsPanel<Panel: View>(
-        isPresented: Binding<Bool>, width: CGFloat = 280, @ViewBuilder _ panel: () -> Panel
-    ) -> some View {
-        modifier(DetailsPanel(isPresented: isPresented, width: width, panel: panel))
     }
 }
 
@@ -180,11 +224,11 @@ struct PageStateOverlay<Placeholder: View>: ViewModifier {
                 if isShown {
                     placeholder
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .background(.background)
-                        .transition(.opacity)
+                        .transition(.identity)
                 }
             }
-            .feedbackMotion(value: isShown)
+            // Never crossfade a covered empty/permission state into an active scan or its results.
+            .animation(nil, value: isShown)
     }
 }
 
@@ -200,33 +244,6 @@ struct InspectorToggle: View {
         }
         .keyboardShortcut("i", modifiers: [.control, .command])
         .help(Text("Show or hide the details of the highlighted item (⌃⌘I)"))
-    }
-}
-
-struct SelectionReadout: View {
-    let count: Int
-    let bytes: Int64
-    var included = false
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: count == 0 ? "circle" : "checkmark.circle.fill")
-                .foregroundStyle(count == 0 ? Color.secondary : Color.instrument)
-                .accessibilityHidden(true)
-            Group {
-                if included { Text("\(count) items included") } else { Text("\(count) items selected") }
-            }
-            .contentTransition(.numericText())
-            .feedbackMotion(value: count)
-            if count > 0 {
-                Divider().frame(height: 12)
-                Text("Frees about \(bytes.formatted(.byteCount(style: .file)))")
-                    .fontWeight(.semibold)
-                    .contentTransition(.numericText())
-                    .feedbackMotion(value: bytes)
-            }
-        }
-        .monospacedDigit()
     }
 }
 
@@ -254,7 +271,7 @@ struct SelectionStatusBar: View {
         }
         .monospacedDigit()
         .font(.callout)
-        .padding(.horizontal, 20)
+        .padding(.horizontal, WorkspaceLayout.inset)
         .padding(.vertical, 8)
         .statusBarBackground()
     }
@@ -267,14 +284,30 @@ extension View {
         modifier(PageStateOverlay(isShown: isShown, placeholder: placeholder()))
     }
 
-    /// A bar under a list sits below the rows, never over them: the page's own background and a divider, as in
-    /// Finder's status bar.
-    func statusBarBackground() -> some View {
-        VStack(spacing: 0) {
-            Divider()
-            self
+}
+
+struct InspectorHeader<Status: View>: View {
+    let name: String
+    let icon: NSImage?
+    @ViewBuilder let status: () -> Status
+
+    var body: some View {
+        Section {
+            VStack(spacing: TableRowLayout.gap) {
+                if let icon {
+                    Image(nsImage: icon)
+                        .resizable()
+                        .frame(width: 64, height: 64)
+                        .accessibilityHidden(true)
+                }
+                Text(verbatim: name)
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                    .textSelection(.enabled)
+                status()
+            }
+            .frame(maxWidth: .infinity)
         }
-        .background(Color(nsColor: .windowBackgroundColor))
     }
 }
 
@@ -287,20 +320,8 @@ struct ItemInspector<Details: View>: View {
 
     var body: some View {
         Form {
-            Section {
-                VStack(spacing: 8) {
-                    if let image = icon ?? path.map({ IconCache.shared.icon(forFile: $0) }) {
-                        Image(nsImage: image)
-                            .resizable()
-                            .frame(width: 64, height: 64)
-                            .accessibilityHidden(true)
-                    }
-                    Text(verbatim: name)
-                        .font(.headline)
-                        .multilineTextAlignment(.center)
-                        .textSelection(.enabled)
-                }
-                .frame(maxWidth: .infinity)
+            InspectorHeader(name: name, icon: icon ?? path.map { IconCache.shared.icon(forFile: $0) }) {
+                EmptyView()
             }
             details
             if let path {
@@ -316,7 +337,7 @@ struct ItemInspector<Details: View>: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.grouped).workspaceScrolling(.native)
         .accessibilityIdentifier("page.inspector")
     }
 }
@@ -343,7 +364,7 @@ struct SelectionTotalsInspector: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.grouped).workspaceScrolling(.native)
         .accessibilityIdentifier("page.inspector")
     }
 }
@@ -357,7 +378,7 @@ struct NoSelectionInspector: View {
             Label {
                 Text("No Selection")
             } icon: {
-                Image(systemName: "sidebar.trailing")
+                EmptyPageIcon("sidebar.trailing")
             }
         } description: {
             Text(description)
@@ -390,11 +411,11 @@ struct FileNameCell: View {
     var body: some View {
         // Icon and name side by side rather than one Label: the name's accessibility frame then holds only the text,
         // so a short name is not measured against the colored icon next to it.
-        HStack(spacing: 6) {
+        HStack(spacing: TableRowLayout.gap) {
             if let image = icon ?? path.map({ IconCache.shared.icon(forFile: $0) }) {
                 Image(nsImage: image)
                     .resizable()
-                    .frame(width: 16, height: 16)
+                    .frame(width: TableRowLayout.icon, height: TableRowLayout.icon)
                     .accessibilityHidden(true)
             }
             Text(verbatim: name)

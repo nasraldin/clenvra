@@ -9,6 +9,7 @@ enum ApplicationsPage: Hashable {
 }
 
 struct ApplicationsView: View {
+    @Environment(OperationFeedback.self) private var feedback
     let session: AppsSession
     let plugins: PluginsSession
     let updates: UpdateCheckSession
@@ -21,15 +22,11 @@ struct ApplicationsView: View {
     /// The review opens when an app is chosen; until then the list has the whole page.
     @State private var showsDetail = false
     @State private var isConfirmingBatch = false
-    @State private var backsUpBeforeRemoving = true
-    @State private var batchResult: ShownBatchResult?
     @State private var showsBackups = false
     @State private var opensBackupsAfterResult = false
     @State private var isConfirmingTrashSelected = false
-    @State private var trashResult: ShownTrashResult?
     @State private var uninstallTargets: ShownApps?
     @State private var backupTargets: ShownApps?
-    @State private var uninstallResult: ShownBatchResult?
 
     /// What the toolbar actions work on: the checked apps, else the selected app.
     private var targets: [InstalledApp] {
@@ -50,12 +47,12 @@ struct ApplicationsView: View {
 
     var body: some View {
         VStack(spacing: 0) { content }
-            .toolbar {
+            .workspaceToolbar {
                 if page == .installed {
-                    ToolbarItem {
+                    WorkspaceToolbarItem {
                         CheckForUpdatesButton(session: session, updates: updates, isEnabled: checksForUpdates)
                     }
-                    ToolbarItem {
+                    WorkspaceToolbarItem {
                         Button {
                             showsBackups = true
                         } label: {
@@ -64,7 +61,7 @@ struct ApplicationsView: View {
                         .help(Text("Show the app backups and restore all or part of them"))
                         .accessibilityIdentifier("applications.backups")
                     }
-                    ToolbarItem {
+                    WorkspaceToolbarItem {
                         Button {
                             backupTargets = ShownApps(apps: targets)
                         } label: {
@@ -78,7 +75,7 @@ struct ApplicationsView: View {
                         .disabled(targets.isEmpty || session.isWorking)
                         .accessibilityIdentifier("applications.backUp")
                     }
-                    ToolbarItem {
+                    WorkspaceToolbarItem {
                         Button {
                             uninstallTargets = ShownApps(apps: targets)
                         } label: {
@@ -86,18 +83,18 @@ struct ApplicationsView: View {
                         }
                         .help(
                             Text(
-                                "Delete the checked apps (or the selected app) and everything they installed for good, as if never installed. Not to the Trash."
+                                "Review apps and all their associated files."
                             )
                         )
                         .disabled(targets.isEmpty || session.isWorking)
                         .accessibilityIdentifier("applications.uninstall")
                     }
                     ToolbarSpacer(.fixed)
-                    ToolbarItem {
+                    WorkspaceToolbarItem {
                         PrimaryActionButton(
-                            title: "Move to Trash…",
+                            title: "Delete…",
                             help:
-                                "Move the checked apps (or the selected app) and their files to the Trash. You can put them back from Activity (⌘⌫)",
+                                "Review selected items (⌘⌫)",
                             isDisabled: !canTrash
                         ) {
                             if session.checked.isEmpty {
@@ -107,7 +104,7 @@ struct ApplicationsView: View {
                             }
                         }
                     }
-                    ToolbarItem {
+                    WorkspaceToolbarItem {
                         InspectorToggle(isPresented: $showsDetail)
                     }
                 }
@@ -115,49 +112,29 @@ struct ApplicationsView: View {
             .sheet(isPresented: $isConfirmingTrashSelected) {
                 if let detail = session.detail {
                     ConfirmUninstallSheet(
-                        appName: detail.app.name, count: session.selectedCount, bytes: session.selectedBytes,
-                        hasRevealOnlyItems: detail.items.contains { $0.handling == .revealOnly }
-                    ) {
+                        app: detail.app,
+                        items: detail.items.filter { session.selection.contains($0.path) && session.isSelectable($0) },
+                        bytes: session.selectedBytes
+                    ) { mode in
                         isConfirmingTrashSelected = false
                         Task {
-                            let summary = await session.uninstall()
+                            let summary = await session.uninstall(mode: mode)
                             if let id = selectedID, !session.apps.contains(where: { $0.id == id }) { selectedID = nil }
-                            trashResult = ShownTrashResult(summary: summary)
+                            if let summary { feedback.cleanup(summary) } else { feedback.appUnavailable() }
                         }
                     }
                 }
             }
-            .sheet(item: $trashResult) { shown in
-                if let summary = shown.summary {
-                    CleanupResultSheet(summary: summary, isPreview: false)
-                } else {
-                    NotUninstalledSheet()
-                }
-            }
             .sheet(item: $uninstallTargets) { shown in
                 ConfirmCompleteUninstallSheet(session: session, apps: shown.apps, backupFolder: backupFolder) {
-                    scope, plans in
+                    scope, plans, mode in
                     uninstallTargets = nil
                     Task {
                         let result = await session.uninstall(
-                            shown.apps, backup: scope, backupFolder: backupFolder, reviewed: plans)
+                            shown.apps, backup: scope, backupFolder: backupFolder, reviewed: plans, mode: mode)
                         if let id = selectedID, !session.apps.contains(where: { $0.id == id }) { selectedID = nil }
-                        uninstallResult = ShownBatchResult(result: result)
+                        feedback.applications(result, permanent: mode == .irreversible)
                     }
-                }
-            }
-            .sheet(
-                item: $uninstallResult,
-                onDismiss: {
-                    if opensBackupsAfterResult {
-                        opensBackupsAfterResult = false
-                        showsBackups = true
-                    }
-                }
-            ) { shown in
-                BatchUninstallResultSheet(result: shown.result, isPermanent: true) {
-                    opensBackupsAfterResult = true
-                    uninstallResult = nil
                 }
             }
             .sheet(
@@ -175,31 +152,17 @@ struct ApplicationsView: View {
                 }
             }
             .sheet(isPresented: $isConfirmingBatch) {
-                ConfirmBatchUninstallSheet(
-                    session: session, backupFolder: backupFolder, backsUp: $backsUpBeforeRemoving
-                ) {
+                ConfirmCompleteUninstallSheet(
+                    session: session, apps: session.checkedApps, backupFolder: backupFolder, defaultsOnly: true
+                ) { scope, plans, mode in
                     isConfirmingBatch = false
-                    let backup = backsUpBeforeRemoving ? backupFolder : nil
                     Task {
-                        let result = await session.uninstallChecked(backup: backup)
+                        let result = await session.uninstall(
+                            plans.map(\.app), backup: scope, backupFolder: backupFolder,
+                            reviewed: plans, mode: mode, defaultsOnly: true)
                         if let id = selectedID, !session.apps.contains(where: { $0.id == id }) { selectedID = nil }
-                        batchResult = ShownBatchResult(result: result)
+                        feedback.applications(result, permanent: mode == .irreversible)
                     }
-                }
-            }
-            .sheet(
-                item: $batchResult,
-                onDismiss: {
-                    // One sheet at a time: the backups open once the result has closed.
-                    if opensBackupsAfterResult {
-                        opensBackupsAfterResult = false
-                        showsBackups = true
-                    }
-                }
-            ) { shown in
-                BatchUninstallResultSheet(result: shown.result) {
-                    opensBackupsAfterResult = true
-                    batchResult = nil
                 }
             }
             .sheet(isPresented: $showsBackups) {
@@ -224,9 +187,10 @@ struct ApplicationsView: View {
         case .installed:
             // The list fills the page; the selected app's review is in the inspector, as on every other page.
             AppListView(
-                session: session, updates: updates, showsUpdates: checksForUpdates, selectedID: $selectedID
+                session: session, updates: updates, showsUpdates: checksForUpdates, selectedID: $selectedID,
+                reviewBatch: { isConfirmingBatch = true }
             )
-            .detailsPanel(isPresented: $showsDetail, width: 400) {
+            .detailsPanel(isPresented: $showsDetail, style: .application) {
                 AppDetailView(session: session, update: checksForUpdates ? selectedUpdate : nil)
             }
             .onChange(of: selectedID) { _, newValue in
@@ -252,14 +216,9 @@ private struct ShownApps: Identifiable {
 }
 
 /// A finished (or refused) move of the selected app to the Trash.
-private struct ShownTrashResult: Identifiable {
-    let id = UUID()
-    /// `nil` when nothing was done (the app was opened, or changed, in the meantime).
-    let summary: CleanupSummary?
-}
-
 /// Searchable table of installed apps, sortable by name, size and last use; sizes are measured as rows appear.
 private struct AppListView: View {
+    @Environment(\.narrowTable) private var narrowTable
     /// The engine's filters plus "apps with an update", which the update check provides.
     private enum ListFilter: Hashable {
         case apps(AppsSession.Filter)
@@ -271,6 +230,7 @@ private struct AppListView: View {
     /// Update results are shown only while update checks are allowed.
     let showsUpdates: Bool
     @Binding var selectedID: String?
+    let reviewBatch: () -> Void
     @State private var showsUpdatesOnly = false
     @State private var sortOrder = [KeyPathComparator(\AppRow.name)]
 
@@ -329,15 +289,13 @@ private struct AppListView: View {
         table
             .pageState(isShown: listedApps.isEmpty) {
                 if session.phase != .ready && session.apps.isEmpty {
-                    ProgressView {
-                        Text("Looking for apps…")
-                    }
+                    ScanProgressPage("Looking for apps…", symbol: "app")
                 } else if showsUpdatesOnly && showsUpdates {
                     ContentUnavailableView {
                         Label {
                             Text("No updates")
                         } icon: {
-                            Image(systemName: "arrow.down.app")
+                            EmptyPageIcon("arrow.down.app")
                         }
                     } description: {
                         Text("Apps with a newer version appear here after you check for updates.")
@@ -347,7 +305,7 @@ private struct AppListView: View {
                         Label {
                             Text("No apps")
                         } icon: {
-                            Image(systemName: "app.dashed")
+                            EmptyPageIcon("app.dashed")
                         }
                     } description: {
                         Text("No apps match the current search or filter.")
@@ -359,18 +317,27 @@ private struct AppListView: View {
                 session.filter = .all
                 showsUpdatesOnly = false
             }
-            .toolbar {
-                ToolbarItem {
+            .workspaceToolbar {
+                WorkspaceToolbarItem {
                     filterMenu
                 }
             }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if showsUpdates, updates.phase != .idle {
-                    UpdateCheckProgress(updates: updates)
-                        .controlSize(.small)
-                        .padding(.horizontal, 20)
-                        .padding(.vertical, 8)
-                        .statusBarBackground()
+            .workspaceFooter {
+                VStack(spacing: 4) {
+                    if showsUpdates, updates.phase != .idle {
+                        UpdateCheckProgress(updates: updates)
+                            .controlSize(.small)
+                            .padding(.horizontal, WorkspaceLayout.inset)
+                            .padding(.vertical, 8)
+                            .statusBarBackground()
+                    }
+                    if !session.apps.isEmpty && session.phase == .ready {
+                        let sizes = session.checkedApps.compactMap { session.size(of: $0) }
+                        TableSelectionFooter(
+                            page: "apps", selected: session.checked, eligible: Set(listedApps.map(\.id)),
+                            bytes: sizes.count == session.checked.count ? sizes.reduce(0, +) : nil,
+                            busy: session.isWorking, update: session.setChecked, review: reviewBatch)
+                    }
                 }
             }
             .onChange(of: sortOrder) {
@@ -380,24 +347,26 @@ private struct AppListView: View {
     }
 
     private var table: some View {
-        Table(rows, selection: $selectedID, sortOrder: $sortOrder) {
+        WorkspaceTable(WorkspaceRows(rows), selection: $selectedID, sortOrder: $sortOrder) {
             // Checks pick apps to remove together; they never change the highlighted row (the review on the right).
             // A table header can only be text, so checking every shown app is in the Show menu and the row menu.
-            TableColumn(Text(Image(systemName: "checkmark.square")).accessibilityLabel(Text("Checked"))) { row in
-                Toggle(isOn: checkedBinding(row: row)) {
-                    Text("Check \(row.name)")
-                }
-                .toggleStyle(.checkbox)
-                .labelsHidden()
-                .disabled(session.isWorking)
-            }
-            .width(22)
-
             TableColumn(Text("Name"), value: \.name) { row in
-                AppNameCell(app: row.app, availableVersion: availableVersion(of: row.app))
-                    .task { await session.measure(row.app) }
+                TableNameCell(
+                    name: Text(verbatim: row.name),
+                    check: {
+                        Toggle(isOn: checkedBinding(row: row)) {
+                            Text("Check \(row.name)")
+                        }
+                        .toggleStyle(.checkbox)
+                        .labelsHidden()
+                        .disabled(session.isWorking)
+                    }
+                ) {
+                    AppNameCell(app: row.app, availableVersion: availableVersion(of: row.app))
+                        .task { await session.measure(row.app) }
+                }
             }
-            .width(min: 160, ideal: 200)
+            .width(min: 126, ideal: 126)
 
             TableColumn(Text("Size"), value: \.size) { row in
                 if row.size > 0 {
@@ -409,12 +378,14 @@ private struct AppListView: View {
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
             }
-            .width(min: 60, ideal: 75)
+            .width(narrowTable ? 72 : 75)
 
-            TableColumn(Text("Last Used"), value: \.lastUsed) { row in
-                DateCell(date: row.lastUsed)
+            TableColumnForEach(narrowTable ? [] : [0], id: \.self) { _ in
+                TableColumn(Text("Last Used"), value: \.lastUsed) { row in
+                    DateCell(date: row.lastUsed)
+                }
+                .width(narrowTable ? 80 : 95)
             }
-            .width(min: 80, ideal: 95)
         }
         .contextMenu(forSelectionType: String.self) { ids in
             // On a checked app, Copy Path and Show in Finder act on every checked app.
@@ -509,7 +480,7 @@ private struct AppNameCell: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            AppIcon(path: app.id, size: 24)
+            AppIcon(path: app.id, size: TableRowLayout.icon)
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: app.name)
                     .lineLimit(1)

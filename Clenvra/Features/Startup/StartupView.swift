@@ -6,6 +6,8 @@ import SwiftUI
 /// Everything that starts automatically, problems first: a table of collapsible groups, details in the inspector,
 /// and Stop, Start and Remove for the person's own agents (F8, F9).
 struct StartupView: View {
+    @Environment(\.narrowTable) private var narrowTable
+    @Environment(OperationFeedback.self) private var feedback
     let session: StartupSession
     let installedApps: [InstalledApp]
     /// The helper is installed but from another Clenvra version.
@@ -16,12 +18,12 @@ struct StartupView: View {
     /// A Mac-wide item was asked to change while the helper is missing or out of date.
     @State private var asksForHelper = false
 
+    @State private var checked: Set<String> = []
     @State private var highlighted: Set<StartupRow.ID> = []
     @State private var showsInspector = false
     private let groups = ExpandedGroups("startup")
     @State private var removing: [LaunchItem] = []
     @State private var isChanging = false
-    @State private var message: LocalizedStringResource?
     @State private var searchText = ""
     private var query: String { AppSearch.normalized(searchText) }
 
@@ -29,40 +31,53 @@ struct StartupView: View {
         table
             .pageState(isShown: visibleGroups.isEmpty && (session.isLoading || !query.isEmpty)) {
                 if session.isLoading {
-                    ProgressView {
-                        Text("Reading startup items…")
-                    }
+                    ScanProgressPage("Reading startup items…", symbol: "power")
                 } else {
-                    ContentUnavailableView.search(text: query)
+                    EmptySearchPage(query: query)
+                }
+            }
+            .workspaceFooter {
+                if !session.isLoading, !session.items.isEmpty {
+                    TableSelectionFooter(
+                        page: "startup", selected: Set(checkedItems.map(\.id)),
+                        eligible: Set(visibleGroups.flatMap(\.items).filter(session.mayRemove).map(\.id)),
+                        bytes: nil, busy: isChanging, actionTitle: "Remove…", showsSize: false,
+                        update: { checked = $0 }, review: { askToRemove(checkedItems) })
                 }
             }
             .pageSearch(text: $searchText, prompt: "Search Startup Items", section: .startup)
-            .toolbar { toolbar }
+            .workspaceToolbar { toolbar }
             .animation(nil, value: showsInspector)
-            .detailsPanel(isPresented: $showsInspector, width: 300) {
+            .detailsPanel(isPresented: $showsInspector) {
                 StartupInspector(
                     item: highlightedItems.count == 1 ? highlightedItems.first : nil, session: session,
                     ownerName: highlightedItems.first.flatMap(ownerName), remove: { askToRemove([$0]) },
-                    change: { change([$0], enable: $1) }, report: { message = $0 }
+                    change: { change([$0], enable: $1) }, report: report
                 )
             }
             // Listing what is installed is instant and changes nothing, like Finder showing a folder.
             .task(id: installedApps.count) { await reload() }
-            .confirmationDialog(
-                removing.count == 1
-                    ? Text("Remove this startup item?") : Text("Remove \(removing.count) startup items?"),
-                isPresented: Binding(get: { !removing.isEmpty }, set: { if !$0 { removing = [] } }),
-                presenting: removing
-            ) { items in
-                Button(role: .destructive) {
-                    remove(items)
-                } label: {
-                    Text("Stop and Move to Trash")
+            .sheet(isPresented: Binding(get: { !removing.isEmpty }, set: { if !$0 { removing = [] } })) {
+                DeleteReviewSheet(
+                    title: removing.count == 1
+                        ? Text("Remove this startup item?") : Text("Remove \(removing.count) startup items?"),
+                    count: removing.count, allowsPermanent: removing.allSatisfy { $0.domain == .userAgent }
+                ) {
+                    ForEach(removing) { item in
+                        if item.id != removing.first?.id { Divider() }
+                        DeleteReviewRow(title: Text(verbatim: item.displayName)) {
+                            PopoverRow.icon("power")
+                        } details: {
+                            PathText(path: item.plistPath)
+                        }
+                    }
+                } options: {
+                    Text("Selected items will stop and won’t start at login.").font(.callout).foregroundStyle(
+                        .secondary)
+                } confirm: { mode in
+                    remove(removing, mode: mode)
+                    removing = []
                 }
-            } message: { _ in
-                Text(
-                    "Stopped now, they will not start again. Their files go to the Trash, so you can put them back."
-                )
             }
             .alert(
                 helperNeedsUpdate ? Text("Update Clenvra’s helper?") : Text("Install Clenvra’s helper?"),
@@ -72,8 +87,9 @@ struct StartupView: View {
                     if helperNeedsUpdate {
                         Task {
                             if !(await updateHelper()) {
-                                message =
-                                    "macOS did not update the helper. Make sure Clenvra is in the Applications folder."
+                                report(
+                                    .failure,
+                                    "macOS did not update the helper. Make sure Clenvra is in the Applications folder.")
                             }
                         }
                     } else {
@@ -95,46 +111,54 @@ struct StartupView: View {
                         "This item is for all users, so it is changed through Clenvra’s helper. Install it in Settings › System Helper, then try again."
                     )
             }
-            .alert(
-                Text(AppSection.startup.title),
-                isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })
-            ) {
-                Button {
-                    message = nil
-                } label: {
-                    Text("OK")
-                }
-            } message: {
-                if let message { Text(message) }
-            }
+    }
+
+    private func report(_ status: OperationFeedback.Status, _ message: LocalizedStringResource) {
+        feedback.show(status, AppSection.startup.title, String(localized: message))
     }
 
     // MARK: - Table
 
     private var table: some View {
         GeometryReader { bounds in
-            table(compact: bounds.size.width < 620)
+            table(compact: bounds.size.width < 690)
         }
     }
 
     private func table(compact: Bool) -> some View {
         // Let Name absorb the remaining width so rounding cannot push Status offscreen.
-        Table(of: StartupRow.self, selection: $highlighted) {
+        let visible = visibleGroups
+        let data = WorkspaceRows(
+            visible, header: { StartupRow(group: $0.group, count: $0.items.count) },
+            expanded: { expandedBinding($0.group) }, children: { $0.items.map(StartupRow.init(item:)) })
+        return WorkspaceTable(data, selection: $highlighted) {
             TableColumn(Text("Name")) { row in
-                StartupNameCell(row: row, ownerName: row.item.flatMap(ownerName))
+                TableNameCell(
+                    name: row.group.map { Text($0.title) } ?? Text(""), expanded: data.expansion[row.id],
+                    check: {
+                        let items = row.item.map { [$0] } ?? visible.first { $0.group == row.group }?.items ?? []
+                        TableCheck(
+                            label: Text("Select for removal"), ids: items.filter(session.mayRemove).map(\.id),
+                            selected: $checked
+                        )
+                        .disabled(isChanging)
+                    }
+                ) { StartupNameCell(row: row, ownerName: row.item.flatMap(ownerName)) }
             }
-            .width(min: 144, ideal: 320)
+            .width(min: 144, ideal: 144)
 
-            TableColumn(Text("Runs")) { row in
-                if let item = row.item {
-                    Text(item.scheduleDescription)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("\(row.count) items")
-                        .foregroundStyle(.secondary)
+            TableColumnForEach(narrowTable ? [] : [0], id: \.self) { _ in
+                TableColumn(Text("Runs")) { row in
+                    if let item = row.item {
+                        Text(item.scheduleDescription)
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text("\(row.count) items")
+                            .foregroundStyle(.secondary)
+                    }
                 }
+                .width(compact ? 106 : 148)
             }
-            .width(compact ? 106 : 148)
 
             TableColumn(Text("Status")) { row in
                 if let item = row.item {
@@ -146,16 +170,6 @@ struct StartupView: View {
                 }
             }
             .width(compact ? 140 : 224)
-        } rows: {
-            ForEach(visibleGroups, id: \.group) { entry in
-                DisclosureTableRow(
-                    StartupRow(group: entry.group, count: entry.items.count), isExpanded: expandedBinding(entry.group)
-                ) {
-                    ForEach(entry.items.map(StartupRow.init(item:))) { row in
-                        TableRow(row)
-                    }
-                }
-            }
         }
         .contextMenu(forSelectionType: StartupRow.ID.self) { ids in
             contextMenu(for: ids)
@@ -187,15 +201,21 @@ struct StartupView: View {
                 Divider()
                 Button {
                     Task {
-                        message =
-                            await session.stop(item)
-                            ? "Stopped for now. It starts again at your next login." : "macOS could not stop this item."
+                        let ok = await session.stop(item)
+                        report(
+                            ok ? .success : .failure,
+                            ok
+                                ? "Stopped for now. It starts again at your next login."
+                                : "macOS could not stop this item.")
                     }
                 } label: {
                     Text("Stop")
                 }
                 Button {
-                    Task { message = await session.start(item) ? "Started." : "macOS could not start this item." }
+                    Task {
+                        let ok = await session.start(item)
+                        report(ok ? .success : .failure, ok ? "Started." : "macOS could not start this item.")
+                    }
                 } label: {
                     Text("Start")
                 }
@@ -243,7 +263,7 @@ struct StartupView: View {
     // MARK: - Toolbar
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItemGroup {
+        WorkspaceToolbarGroup {
             Button {
                 change(disableTargets(highlightedItems), enable: false)
             } label: {
@@ -261,17 +281,20 @@ struct StartupView: View {
             .disabled(isChanging || enableTargets(highlightedItems).isEmpty)
 
             Button {
-                askToRemove(highlightedItems.filter(session.mayRemove))
+                askToRemove(checkedItems.isEmpty ? highlightedItems.filter(session.mayRemove) : checkedItems)
             } label: {
                 ToolbarLabel(title: "Remove", symbol: "trash")
             }
-            .help(Text("Stop the selected items and move their files to the Trash"))
-            .disabled(isChanging || !highlightedItems.contains(where: session.mayRemove))
+            .help(Text("Review selected startup items"))
+            .disabled(isChanging || (checkedItems.isEmpty && !highlightedItems.contains(where: session.mayRemove)))
         }
 
-        ToolbarItemGroup {
+        WorkspaceToolbarGroup {
             Button {
-                Task { await reload() }
+                Task {
+                    await reload()
+                    feedback.scan(.startup, count: session.items.count)
+                }
             } label: {
                 ToolbarLabel(title: "Refresh", symbol: "arrow.clockwise")
             }
@@ -294,7 +317,7 @@ struct StartupView: View {
             .help(Text("More actions"))
         }
 
-        ToolbarItem {
+        WorkspaceToolbarItem {
             InspectorToggle(isPresented: $showsInspector)
         }
     }
@@ -328,7 +351,10 @@ struct StartupView: View {
             }
             await session.loadDisabledState()
             isChanging = false
-            message = StartupSession.ChangeOutcome.summary(outcomes, enabling: enable)
+            let failed = outcomes.filter { $0 != .done }.count
+            report(
+                failed == 0 ? .success : failed == outcomes.count ? .failure : .partial,
+                StartupSession.ChangeOutcome.summary(outcomes, enabling: enable))
         }
     }
 
@@ -345,31 +371,39 @@ struct StartupView: View {
         return true
     }
 
-    private func remove(_ items: [LaunchItem]) {
+    private func remove(_ items: [LaunchItem], mode: DeletionMode) {
         guard !items.isEmpty, !isChanging else { return }
         isChanging = true
         Task {
             let outcomes = await session.withOneAuthorization {
                 var outcomes: [StartupSession.RemovalOutcome] = []
-                for item in items { outcomes.append(await session.remove(item)) }
+                for item in items { outcomes.append(await session.remove(item, mode: mode)) }
                 return outcomes
             }
             isChanging = false
+            let message: LocalizedStringResource
             let failures = outcomes.filter { $0 != .removed }
             if let failure = failures.first {
                 message =
                     failures.count == outcomes.count
-                    ? failure.message : "Some items were moved to the Trash. Others were kept: \(failure.message)"
+                    ? failure.message : "Some items were removed. Others were kept: \(failure.message)"
+            } else if mode == .irreversible {
+                message = "Selected startup items were deleted permanently."
             } else {
                 message =
                     outcomes.count == 1
                     ? StartupSession.RemovalOutcome.removed.message
                     : "\(outcomes.count) items were stopped and moved to the Trash."
             }
+            report(failures.isEmpty ? .success : failures.count == outcomes.count ? .failure : .partial, message)
         }
     }
 
     // MARK: - Data
+
+    private var checkedItems: [LaunchItem] {
+        session.items.filter { checked.contains($0.id) && session.mayRemove($0) }
+    }
 
     private var highlightedItems: [LaunchItem] { session.items.filter { highlighted.contains($0.id) } }
 
@@ -461,7 +495,7 @@ private struct StartupNameCell: View {
             } icon: {
                 Image(nsImage: item.icon)
                     .resizable()
-                    .frame(width: 16, height: 16)
+                    .frame(width: TableRowLayout.icon, height: TableRowLayout.icon)
             }
             .help(Text(verbatim: item.label ?? item.plistPath))
         } else if let group = row.group {
@@ -517,7 +551,7 @@ private struct StartupInspector: View {
     let remove: (LaunchItem) -> Void
     /// Disable (`false`) or enable (`true`) the item.
     let change: (LaunchItem, Bool) -> Void
-    let report: (LocalizedStringResource) -> Void
+    let report: (OperationFeedback.Status, LocalizedStringResource) -> Void
 
     @State private var isRunning: Bool?
     @State private var isWorking = false
@@ -527,18 +561,8 @@ private struct StartupInspector: View {
     var body: some View {
         if let item {
             Form {
-                Section {
-                    VStack(spacing: 8) {
-                        Image(nsImage: item.icon)
-                            .resizable()
-                            .frame(width: 64, height: 64)
-                            .accessibilityHidden(true)
-                        Text(verbatim: ownerName ?? item.displayName)
-                            .font(.headline)
-                            .multilineTextAlignment(.center)
-                        StartupStatus(item: item, session: session)
-                    }
-                    .frame(maxWidth: .infinity)
+                InspectorHeader(name: ownerName ?? item.displayName, icon: item.icon) {
+                    StartupStatus(item: item, session: session)
                 }
 
                 Section {
@@ -642,17 +666,13 @@ private struct StartupInspector: View {
                         HStack {
                             if session.canControl(item) {
                                 Button {
-                                    act {
-                                        await session.stop(item)
-                                            ? "Stopped for now. It starts again at your next login."
-                                            : "macOS could not stop this item."
-                                    }
+                                    act(start: false)
                                 } label: {
                                     Text("Stop")
                                 }
                                 .disabled(isWorking || isRunning == false)
                                 Button {
-                                    act { await session.start(item) ? "Started." : "macOS could not start this item." }
+                                    act(start: true)
                                 } label: {
                                     Text("Start")
                                 }
@@ -675,7 +695,7 @@ private struct StartupInspector: View {
                     }
                 }
             }
-            .formStyle(.grouped)
+            .formStyle(.grouped).workspaceScrolling(.native)
             .task(id: item.id) {
                 signature = nil
                 if let program = item.program, program.hasPrefix("/") {
@@ -688,7 +708,7 @@ private struct StartupInspector: View {
                 Label {
                     Text("No Selection")
                 } icon: {
-                    Image(systemName: "sidebar.trailing")
+                    EmptyPageIcon("sidebar.trailing")
                 }
             } description: {
                 Text("Select a startup item to see what it runs, when, and who made it.")
@@ -721,11 +741,16 @@ private struct StartupInspector: View {
         return "This item is for all users: Disable and Enable ask for an administrator’s password each time."
     }
 
-    private func act(_ action: @escaping () async -> LocalizedStringResource) {
+    private func act(start: Bool) {
         guard let item else { return }
         isWorking = true
         Task {
-            report(await action())
+            let ok = start ? await session.start(item) : await session.stop(item)
+            let success: LocalizedStringResource =
+                start ? "Started." : "Stopped for now. It starts again at your next login."
+            let failure: LocalizedStringResource =
+                start ? "macOS could not start this item." : "macOS could not stop this item."
+            report(ok ? .success : .failure, ok ? success : failure)
             isRunning = await session.isRunning(item)
             isWorking = false
         }

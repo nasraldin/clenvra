@@ -32,8 +32,10 @@ struct ToolStorageSessionTests {
     func inspect() async throws {
         let session = session()
 
+        #expect(session.lastScanned == nil)
         await session.inspect()
 
+        #expect(session.lastScanned != nil)
         #expect(session.phase == .ready)
         let row = try #require(session.rows.first)
         #expect(row.id == "pnpm.store")

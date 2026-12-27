@@ -6,7 +6,9 @@ import SwiftUI
 /// kind, folder or age. Highlighted rows are what Move to Trash removes, as in Finder; a group's checkbox highlights
 /// every file it shows. The inspector shows their details.
 struct LargeFilesView: View {
+    @Environment(\.narrowTable) private var narrowTable
     let session: StorageSession
+    let review: () -> Void
 
     @State private var previewURL: URL?
     @State private var sortOrder = [KeyPathComparator(\LargeFileRow.size, order: .reverse)]
@@ -22,30 +24,34 @@ struct LargeFilesView: View {
     var body: some View {
         let files = rows
         let groups = visibleGroups(of: files)
+        let data = WorkspaceRows(
+            groups, header: { LargeFileRow(group: $0) }, expanded: { expandedBinding($0.id, all: groups) },
+            children: { $0.items.map(LargeFileRow.init(item:)).sorted(using: sortOrder) })
+
         VStack(spacing: 0) {
             filters
             Divider()
-            Table(of: LargeFileRow.self, selection: selectionBinding, sortOrder: $sortOrder) {
+            WorkspaceTable(data, selection: selectionBinding, sortOrder: $sortOrder) {
                 TableColumn(Text("Name"), value: \.name) { row in
-                    if let item = row.item {
-                        VStack(alignment: .leading, spacing: 2) {
-                            FileNameCell(name: item.name, path: item.path)
-                            PathText(path: (item.path as NSString).deletingLastPathComponent)
-                        }
-                    } else {
-                        HStack(spacing: 6) {
-                            groupCheckbox(for: row)
+                    TableNameCell(name: row.title, expanded: data.expansion[row.id], check: { groupCheckbox(for: row) })
+                    {
+                        if let item = row.item {
+                            VStack(alignment: .leading, spacing: 2) {
+                                FileNameCell(name: item.name, path: item.path)
+                                PathText(path: (item.path as NSString).deletingLastPathComponent)
+                            }
+                        } else {
                             LargeFileGroupNameCell(row: row)
                         }
                     }
                 }
-                .width(min: 240, ideal: 420)
+                .width(min: 146, ideal: 146)
                 TableColumn(Text("Size"), value: \.size) { row in
                     SizeText(bytes: row.size)
                         .fontWeight(row.item == nil ? .semibold : .regular)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                 }
-                .width(min: 80, ideal: 100)
+                .width(narrowTable ? 80 : 100)
                 TableColumn(Text("Frees ≈"), value: \.reclaimable) { row in
                     if row.item == nil {
                         Text("\(row.itemCount) items")
@@ -57,22 +63,14 @@ struct LargeFilesView: View {
                             .frame(maxWidth: .infinity, alignment: .trailing)
                     }
                 }
-                .width(min: 70, ideal: 90)
-                TableColumn(Text("Modified"), value: \.modifiedSort) { row in
-                    DateCell(date: row.modifiedSort)
-                }
-                .width(min: 80, ideal: 110)
-            } rows: {
-                ForEach(groups) { group in
-                    DisclosureTableRow(LargeFileRow(group: group), isExpanded: expandedBinding(group.id, all: groups)) {
-                        ForEach(group.items.map(LargeFileRow.init(item:)).sorted(using: sortOrder)) { row in
-                            TableRow(row)
-                        }
+                .width(narrowTable ? 72 : 90)
+                TableColumnForEach(narrowTable ? [] : [0], id: \.self) { _ in
+                    TableColumn(Text("Modified"), value: \.modifiedSort) { row in
+                        DateCell(date: row.modifiedSort)
                     }
+                    .width(narrowTable ? 80 : 110)
                 }
             }
-            // Group rows already separate the list; grey stripes under short names fall below readable contrast.
-            .alternatingRowBackgrounds(.disabled)
             .accessibilityLabel(Text("Large and old files"))
             .contextMenu(forSelectionType: LargeFileRow.ID.self) { ids in
                 let paths = filePaths(for: ids, in: groups)
@@ -93,32 +91,33 @@ struct LargeFilesView: View {
                 return .handled
             }
             .quickLookPreview($previewURL, in: groups.flatMap(\.items).map { URL(filePath: $0.path) })
-            .pageState(isShown: groups.isEmpty) {
+            .pageState(isShown: session.phase == .ready && groups.isEmpty) {
                 if query.isEmpty {
                     ContentUnavailableView {
                         Label {
                             Text("No files match")
                         } icon: {
-                            Image(systemName: "doc.text.magnifyingglass")
+                            EmptyPageIcon("doc.text.magnifyingglass")
                         }
                     } description: {
                         Text("Try a smaller size or a shorter time.")
                     }
                 } else {
-                    ContentUnavailableView.search(text: query)
+                    EmptySearchPage(query: query)
                 }
             }
         }
+        .workspaceFooter { StorageSelectionFooter(session: session, items: groups.flatMap(\.items), review: review) }
         .pageSearch(text: $searchText, prompt: "Search by Name or Location", section: .largeFiles)
-        .detailsPanel(isPresented: $showsInspector, width: 280) {
+        .detailsPanel(isPresented: $showsInspector) {
             StorageItemInspector(items: session.largeFiles.filter { session.selection.contains($0.path) })
         }
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+        .workspaceToolbar {
+            WorkspaceToolbarItem(placement: .primaryAction) {
                 ExpandAllButton(allExpanded: expansion.allBinding(groups.map(\.id)))
                     .disabled(groups.isEmpty)
             }
-            ToolbarItem(placement: .primaryAction) {
+            WorkspaceToolbarItem(placement: .primaryAction) {
                 InspectorToggle(isPresented: $showsInspector)
             }
         }
@@ -150,19 +149,8 @@ struct LargeFilesView: View {
 
     /// Highlights or clears every file of a group the search shows that may be moved to the Trash.
     @ViewBuilder private func groupCheckbox(for row: LargeFileRow) -> some View {
-        let bindings = row.children.filter(\.isSelectable).map { item in
-            Binding(
-                get: { session.selection.contains(item.path) },
-                set: { checked in
-                    if session.selection.contains(item.path) != checked { session.toggleChecked(item.path) }
-                })
-        }
-        Toggle(sources: bindings, isOn: \.self) {
-            Text("Select all \(row.title)")
-        }
-        .toggleStyle(.checkbox)
-        .labelsHidden()
-        .disabled(bindings.isEmpty)
+        let items = (row.item.map { [$0] } ?? row.children).filter(\.isSelectable)
+        TableCheck(label: Text("Select \(row.title)"), ids: items.map(\.path), selected: selectionBinding)
     }
 
     private func expandedBinding(_ id: String, all groups: [LargeFileGroup]) -> Binding<Bool> {
@@ -201,8 +189,7 @@ struct LargeFilesView: View {
             .visibleLabel("Not modified in")
             Spacer()
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 8)
+        .workspaceBar()
     }
 
     private var selectionBinding: Binding<Set<String>> {

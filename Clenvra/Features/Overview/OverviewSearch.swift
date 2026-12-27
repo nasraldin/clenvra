@@ -6,7 +6,8 @@ import SwiftUI
 @MainActor
 enum OverviewSearchIndex {
     static func entries(environment: AppEnvironment, volumes: [Volume]) -> [SearchEntry] {
-        var entries = AppSection.allCases.filter { $0 != .overview }.map(pageEntry)
+        var entries = dashboardEntries
+        entries += AppSection.allCases.filter { $0 != .overview }.map(pageEntry)
 
         let apps = environment.installedApps.isEmpty ? environment.appsSession.apps : environment.installedApps
         entries += apps.map {
@@ -69,12 +70,41 @@ enum OverviewSearchIndex {
         return entries
     }
 
+    /// The former Health page's search terms now lead to the live readings on Overview.
+    private static let dashboardEntries: [SearchEntry] = [
+        dashboardEntry(
+            "Memory",
+            labels: [
+                "Total RAM", "Memory Pressure", "Memory Used", "App Memory", "Wired Memory",
+                "Compressed Memory", "Available Memory", "Swap Used",
+            ]),
+        dashboardEntry("CPU Load", labels: ["CPU Usage", "Thermal State", "Uptime"]),
+        dashboardEntry("GPU Usage", labels: ["Graphics"]),
+        dashboardEntry("Overview", labels: ["System Performance", "Health"]),
+        dashboardEntry(
+            "Battery",
+            labels: ["Charge", "Maximum Capacity", "Cycle Count", "Condition", "Power Source", "Power Usage"]),
+    ]
+
+    private static func dashboardEntry(_ title: LocalizedStringResource, labels: [LocalizedStringResource])
+        -> SearchEntry
+    {
+        let keywords = ([title] + labels).flatMap { label in
+            var english = label
+            english.locale = Locale(identifier: "en")
+            return [String(localized: label), String(localized: english)]
+        }
+        return SearchEntry(
+            title: String(localized: title), subtitle: nil, keywords: keywords,
+            destination: AppSection.overview.rawValue, query: nil)
+    }
+
     /// A page: its name in the app's language, plus its English name and plain words people search for, so the
     /// page is found either way.
     private static func pageEntry(_ section: AppSection) -> SearchEntry {
         let title = String(localized: section.title)
         var keywords = keywords(for: section)
-        keywords.append(String(localized: section.sidebarTitle))
+        keywords.append(String(localized: section.shortTitle))
         keywords.append(englishTitle(section))
         return SearchEntry(
             title: title, subtitle: nil, keywords: keywords, destination: section.rawValue, query: nil)
@@ -89,7 +119,12 @@ enum OverviewSearchIndex {
     private static func keywords(for section: AppSection) -> [String] {
         switch section {
         case .overview: []
-        case .cleanup: ["cache", "caches", "junk", "logs", "crash reports", "installers", "browser", "cookies"]
+        case .cleanup: ["cache", "caches", "junk", "logs", "crash reports", "installers"]
+        case .browserData:
+            [
+                "browser", "cookies", "browsing history", "site data", "browser caches", "ملفات تعريف الارتباط",
+                "سجل التصفح",
+            ] + Browser.allCases.map(\.displayName)
         case .developer: ["xcode", "derived data", "simulator", "build", "node_modules", "package cache", "junk"]
         case .virtualMachines:
             [
@@ -106,12 +141,12 @@ enum OverviewSearchIndex {
         case .duplicates: ["duplicate", "copies", "same files"]
         case .similarPhotos: ["photos", "pictures", "images", "blurry"]
         case .storage: ["disk", "space", "storage", "folders", "system data"]
+        case .diskHealth: ["disk health", "smart", "ssd", "nvme", "temperature", "wear", "hard drive"]
         case .disks: ["disk", "disk image", "dmg", "drive", "eject", "volume", "network share"]
         case .applications: ["apps", "uninstall", "remove app", "updates"]
         case .leftovers: ["leftovers", "uninstall", "remnants", "removed apps"]
         case .extensions: ["plug-ins", "plugins", "extensions", "widgets"]
         case .startup: ["login items", "launch agents", "launch daemons", "startup", "background"]
-        case .system: ["memory", "ram", "cpu", "battery", "health", "thermal", "uptime"]
         case .processes: ["processes", "cpu", "memory", "quit", "activity monitor"]
         case .security: ["firewall", "filevault", "gatekeeper", "sip", "xprotect", "updates", "security"]
         case .permissions: ["privacy", "camera", "microphone", "screen recording", "full disk access", "tcc"]
@@ -140,7 +175,7 @@ struct OverviewSearchResults: View {
 
     var body: some View {
         if results.isEmpty {
-            ContentUnavailableView.search(text: query)
+            EmptySearchPage(query: query)
         } else {
             List {
                 ForEach(groups, id: \.section) { group in
@@ -153,8 +188,8 @@ struct OverviewSearchResults: View {
                         Text(group.section.title)
                     }
                 }
-            }
-            .accessibilityIdentifier("overview.searchResults")
+            }.workspaceScrolling(.native)
+                .accessibilityIdentifier("overview.searchResults")
         }
     }
 

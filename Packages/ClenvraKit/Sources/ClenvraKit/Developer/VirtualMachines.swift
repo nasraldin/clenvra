@@ -11,12 +11,17 @@ public struct VirtualMachine: Identifiable, Sendable {
     public let lastUsed: Date?
     public let modified: Date
     public let incomplete: Bool
+    let identity: FileIdentity
 
-    /// Only offer a command for a known, stopped local instance. Never run it or force shutdown.
+    private var managed: Bool {
+        !incomplete && (provider == "Tart" || provider == "Lima")
+            && ColimaAdapter.isProfileName(name) && !name.hasPrefix("-")
+    }
+
+    public var canStop: Bool { managed && state == .running }
+
     public var removalCommand: String? {
-        guard !incomplete, state == .stopped, ColimaAdapter.isProfileName(name), !name.hasPrefix("-") else {
-            return nil
-        }
+        guard managed && state == .stopped else { return nil }
         switch provider {
         case "Tart": return "tart delete " + name
         case "Lima": return "limactl delete " + name
@@ -32,18 +37,98 @@ public enum VirtualMachineInventory {
     ]
     private static let disks = ["qcow", "qcow2", "vdi", "vmdk", "vhd", "vhdx"]
 
+    /// Recheck both the manager's live state and the scanned directory before any command.
+    @concurrent private static func verifiedManager(
+        _ machine: VirtualMachine, home: String, locator: ToolLocator, runner: any CommandRunning
+    ) async -> String? {
+        let tart = machine.provider == "Tart"
+        let root = home + (tart ? "/.tart/vms" : "/.lima")
+        guard machine.path == root + "/" + machine.name,
+            let executable = locator.locate(tart ? "tart" : "limactl"),
+            let output = await ToolProbe.output(
+                runner, executable, tart ? ["list", "--format", "json"] : ["list", "--json"])
+        else { return nil }
+        let matches = LenientJSON.records(output).filter { record in
+            record[tart ? "Name" : "name"] as? String == machine.name
+                && (tart ? record["Source"] as? String == "local" : record["dir"] as? String == machine.path)
+        }
+        guard matches.count == 1,
+            (matches.first?[tart ? "State" : "status"] as? String)?.lowercased()
+                == (machine.canStop ? "running" : "stopped"),
+            let parent = try? OpenDirectory(path: root),
+            let child = try? parent.openChild(named: machine.name),
+            (try? child.identity()) == machine.identity,
+            let entries = try? child.entries(),
+            Set(entries.filter { $0.kind == .file }.map(\.name)).isSuperset(
+                of: tart ? ["disk.img", "config.json"] : ["lima.yaml"]),
+            !Task.isCancelled
+        else { return nil }
+
+        return executable
+    }
+
+    @concurrent public static func stop(
+        _ machine: VirtualMachine, home: String, locator: ToolLocator, runner: any CommandRunning
+    ) async -> Bool {
+        guard machine.canStop,
+            let executable = await verifiedManager(machine, home: home, locator: locator, runner: runner)
+        else { return false }
+        // Tart otherwise escalates to a forced stop after 30 s. End our request well before its deadline.
+        var arguments = ["stop", machine.name]
+        if machine.provider == "Tart" { arguments += ["--timeout", "300"] }
+        let result = try? await runner.run(Command(executable: executable, arguments: arguments, timeout: .seconds(60)))
+        return result?.terminationReason == .exited && result?.exitStatus == 0
+    }
+
+    /// Only the owning tool may delete a confirmed instance. Never force shutdown or unlink its files.
+    @concurrent public static func remove(
+        _ machine: VirtualMachine, home: String, locator: ToolLocator, runner: any CommandRunning, log: ActivityLog
+    ) async -> Bool {
+        guard machine.removalCommand != nil else { return false }
+        guard let executable = await verifiedManager(machine, home: home, locator: locator, runner: runner) else {
+            return false
+        }
+
+        let operation = UUID()
+        func record(_ outcome: ActivityRecord.Outcome) async throws {
+            try await log.append(
+                ActivityRecord(
+                    operationID: operation, date: Date(), section: .developer,
+                    itemPath: machine.path, bytes: machine.allocated ?? 0, outcome: outcome))
+        }
+        do { try await record(.intent) } catch { return false }
+        let result = try? await runner.run(Command(executable: executable, arguments: ["delete", machine.name]))
+        let success = result?.terminationReason == .exited && result?.exitStatus == 0
+        try? await record(success ? .removedPermanently : .failed(errno: result?.exitStatus ?? -1))
+        return success
+    }
+
     @concurrent public static func scan(
         home: String, locator: ToolLocator, runner: any CommandRunning,
-        additionalRoots: [String] = []
+        additionalRoots: [String] = [], progress: @Sendable (Double) async -> Void = { _ in }
     ) async -> [VirtualMachine] {
         let home = home.hasSuffix("/") ? String(home.dropLast()) : home
         var machines = [VirtualMachine]()
         var seen = Set<FileIdentity>()
         var states = [String: (VirtualMachine.State, Date?)]()
-        for (tool, args, root) in [
+        struct Candidate {
+            let entry: FileEntry
+            let provider: String
+            let path: String
+            let incomplete: Bool
+            let extraDisk: String?
+        }
+        var candidates = [Candidate]()
+        // Discovery is short compared to walking the disks. Count each machine
+        // separately so a provider with many machines reports progress throughout.
+        let discovery = 0.2
+        let managers = [
             ("tart", ["list", "--format", "json"], "/.tart/vms"),
             ("limactl", ["list", "--json"], "/.lima"),
-        ] {
+        ]
+        for (index, manager) in managers.enumerated() {
+            await progress(discovery * 0.5 * Double(index) / Double(managers.count))
+            let (tool, args, root) = manager
             guard let executable = locator.locate(tool),
                 let output = await ToolProbe.output(runner, executable, args)
             else { continue }
@@ -77,7 +162,9 @@ public enum VirtualMachineInventory {
                 "/Users/Shared/Parallels",
                 "/private/var/root/Library/Application Support/multipassd/vault/instances",
             ] : []
-        for root in roots.map({ home + "/" + $0 }) + shared + additionalRoots {
+        let locations = roots.map { home + "/" + $0 } + shared + additionalRoots
+        for (index, root) in locations.enumerated() {
+            await progress(discovery * 0.5 * (1 + Double(index) / Double(locations.count)))
             guard let directory = try? OpenDirectory(path: root), let entries = try? directory.entries() else {
                 continue
             }
@@ -89,7 +176,7 @@ public enum VirtualMachineInventory {
                 guard isFolder || entry.kind == .file, !seen.contains(entry.identity) else { continue }
                 var provider: String?
                 var incomplete = false
-                var extraDisk: Int64?
+                var extraDisk: String?
                 if isFolder {
                     if let bundle = bundles[ext] {
                         provider = bundle
@@ -103,7 +190,7 @@ public enum VirtualMachineInventory {
                             incomplete = !names.isSuperset(of: ["disk.img", "config.json"])
                         } else if root.hasSuffix("/_lima") && !entry.name.hasPrefix("_") {
                             provider = "Colima"
-                            extraDisk = await ToolProbe.allocatedSize(of: root + "/_disks/" + entry.name)
+                            extraDisk = root + "/_disks/" + entry.name
                         } else if root.hasSuffix("/.lima") || root.hasSuffix("/.rd/lima") {
                             guard !entry.name.hasPrefix("_") else { continue }
                             provider = root.hasSuffix("/.lima") ? "Lima" : "Rancher Desktop"
@@ -130,15 +217,27 @@ public enum VirtualMachineInventory {
                     provider = ext.hasPrefix("qcow") ? "QEMU disk" : "Virtual disk"
                 }
                 guard let provider, seen.insert(entry.identity).inserted else { continue }
-                let size = isFolder ? await ToolProbe.allocatedSize(of: path) : entry.size.allocated
-                let state = states[path]
-                machines.append(
-                    VirtualMachine(
-                        name: entry.name, provider: provider, path: path,
-                        allocated: size.map { $0 + (extraDisk ?? 0) }, state: state?.0 ?? .unknown,
-                        lastUsed: state?.1, modified: entry.modificationDate, incomplete: incomplete))
+                candidates.append(
+                    Candidate(
+                        entry: entry, provider: provider, path: path, incomplete: incomplete, extraDisk: extraDisk))
             }
         }
+        for (index, candidate) in candidates.enumerated() {
+            if Task.isCancelled { return [] }
+            await progress(discovery + (1 - discovery) * Double(index) / Double(candidates.count))
+            let entry = candidate.entry
+            let size =
+                entry.kind == .directory ? await ToolProbe.allocatedSize(of: candidate.path) : entry.size.allocated
+            let extraDisk = await ToolProbe.allocatedSize(of: candidate.extraDisk)
+            let state = states[candidate.path]
+            machines.append(
+                VirtualMachine(
+                    name: entry.name, provider: candidate.provider, path: candidate.path,
+                    allocated: size.map { $0 + (extraDisk ?? 0) }, state: state?.0 ?? .unknown,
+                    lastUsed: state?.1, modified: entry.modificationDate, incomplete: candidate.incomplete,
+                    identity: entry.identity))
+        }
+        await progress(1)
         return machines.sorted { ($0.allocated ?? 0) > ($1.allocated ?? 0) }
     }
 }

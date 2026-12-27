@@ -20,7 +20,7 @@ struct AppBackupsSheet: View {
     @State private var isWorking = false
     @State private var isConfirmingTrash = false
     @State private var restoreResults: ShownRestoreResults?
-    @State private var trashFailed = false
+    @State private var feedback = OperationFeedback()
 
     private var selected: [AppBackupInfo] { backups.filter { selection.contains($0.id) } }
 
@@ -81,7 +81,7 @@ struct AppBackupsSheet: View {
                 Button {
                     isConfirmingTrash = true
                 } label: {
-                    Text("Move Backups to Trash")
+                    Text("Delete…")
                 }
                 .disabled(selected.isEmpty || isWorking || session.isWorking)
                 if isWorking {
@@ -100,24 +100,27 @@ struct AppBackupsSheet: View {
         .padding(24)
         .frame(width: 720)
         .task { await reload() }
-        .confirmationDialog(
-            Text("Move \(selected.count) backups to the Trash?"), isPresented: $isConfirmingTrash
-        ) {
-            Button(role: .destructive) {
-                trash(selected)
-            } label: {
-                Text("Move to Trash")
+        .sheet(isPresented: $isConfirmingTrash) {
+            DeleteReviewSheet(
+                title: Text("Delete backups?"), count: selected.count,
+                bytes: selected.reduce(0) { $0 + $1.archiveBytes }
+            ) {
+                ForEach(selected) { backup in
+                    if backup.id != selected.first?.id { Divider() }
+                    DeleteReviewRow(title: Text(verbatim: backup.name), bytes: backup.archiveBytes) {
+                        PopoverRow.icon("archivebox")
+                    } details: {
+                        Text(backup.created.formatted())
+                        PathText(path: backup.url.path(percentEncoded: false))
+                    }
+                }
+            } options: {
+            } confirm: { mode in
+                isConfirmingTrash = false
+                remove(selected, mode: mode)
             }
-        } message: {
-            Text("These backups can no longer be restored once the Trash is emptied.")
         }
-        .alert(Text("A backup could not be moved to the Trash."), isPresented: $trashFailed) {
-            Button {
-                trashFailed = false
-            } label: {
-                Text("OK")
-            }
-        }
+        .overlay(alignment: .top) { OperationBanner(feedback: feedback) }
         .sheet(item: $restoreResults) { shown in
             RestoreResultSheet(results: shown.results)
         }
@@ -135,23 +138,23 @@ struct AppBackupsSheet: View {
                     Text(verbatim: group.name)
                 }
             }
-        }
-        .pageState(isShown: backups.isEmpty) {
-            if hasLoaded {
-                ContentUnavailableView {
-                    Label {
-                        Text("No backups")
-                    } icon: {
-                        Image(systemName: "archivebox")
+        }.workspaceScrolling(.native)
+            .pageState(isShown: backups.isEmpty) {
+                if hasLoaded {
+                    ContentUnavailableView {
+                        Label {
+                            Text("No backups")
+                        } icon: {
+                            EmptyPageIcon("archivebox")
+                        }
+                    } description: {
+                        Text("Back up apps with Back Up…, or before removing them; the backups appear here.")
                     }
-                } description: {
-                    Text("Back up apps with Back Up…, or before removing them; the backups appear here.")
+                } else {
+                    ProgressView()
                 }
-            } else {
-                ProgressView()
             }
-        }
-        .accessibilityIdentifier("applications.backups.list")
+            .accessibilityIdentifier("applications.backups.list")
     }
 
     private var itemsChecklist: some View {
@@ -172,19 +175,19 @@ struct AppBackupsSheet: View {
                     Text(backup.created, format: .dateTime.year().month(.abbreviated).day().hour().minute())
                 }
             }
-        }
-        .pageState(isShown: selected.isEmpty) {
-            ContentUnavailableView {
-                Label {
-                    Text("Choose backups")
-                } icon: {
-                    Image(systemName: "checklist")
+        }.workspaceScrolling(.native)
+            .pageState(isShown: selected.isEmpty) {
+                ContentUnavailableView {
+                    Label {
+                        Text("Choose backups")
+                    } icon: {
+                        EmptyPageIcon("checklist")
+                    }
+                } description: {
+                    Text("Choose one or more backups to see what they hold and what to restore.")
                 }
-            } description: {
-                Text("Choose one or more backups to see what they hold and what to restore.")
             }
-        }
-        .accessibilityIdentifier("applications.backups.items")
+            .accessibilityIdentifier("applications.backups.items")
     }
 
     private func itemBinding(_ backup: AppBackupInfo, _ path: String) -> Binding<Bool> {
@@ -217,15 +220,23 @@ struct AppBackupsSheet: View {
         }
     }
 
-    private func trash(_ chosen: [AppBackupInfo]) {
+    private func remove(_ chosen: [AppBackupInfo], mode: DeletionMode) {
+        isWorking = true
         Task {
-            var failed = false
+            var total = CleanupSummary()
             for backup in chosen {
-                let summary = await session.trashBackup(backup)
-                if summary?.movedToTrashCount != 1 { failed = true }
+                guard let result = await session.trashBackup(backup, mode: mode) else {
+                    total.addMissingBackup(backup.url.path(percentEncoded: false))
+                    continue
+                }
+                total.movedToTrashCount += result.movedToTrashCount
+                total.removedPermanentlyCount += result.removedPermanentlyCount
+                total.freedBytes += result.freedBytes
+                total.problems += result.problems
             }
-            trashFailed = failed
+            feedback.cleanup(total)
             await reload()
+            isWorking = false
         }
     }
 }
@@ -286,8 +297,8 @@ private struct RestoreResultSheet: View {
                     .foregroundStyle(.secondary)
                 List(movedToTrash, id: \.self) { path in
                     PathText(path: path)
-                }
-                .frame(minHeight: 60, maxHeight: 140)
+                }.workspaceScrolling(.native)
+                    .frame(minHeight: 60, maxHeight: 140)
             }
             if !skipped.isEmpty {
                 Text("\(skipped.count) items were not restored because something is already there")
@@ -297,8 +308,8 @@ private struct RestoreResultSheet: View {
                     .fixedSize(horizontal: false, vertical: true)
                 List(skipped, id: \.self) { path in
                     PathText(path: path)
-                }
-                .frame(minHeight: 60, maxHeight: 140)
+                }.workspaceScrolling(.native)
+                    .frame(minHeight: 60, maxHeight: 140)
             }
             if !notReplaced.isEmpty {
                 Text("\(notReplaced.count) current items could not be moved to the Trash, so they were kept")
@@ -308,8 +319,8 @@ private struct RestoreResultSheet: View {
                         Text(problem.reason.explanation)
                         PathText(path: problem.path)
                     }
-                }
-                .frame(minHeight: 60, maxHeight: 140)
+                }.workspaceScrolling(.native)
+                    .frame(minHeight: 60, maxHeight: 140)
             }
             if !failed.isEmpty {
                 Text("\(failed.count) items could not be restored")
@@ -319,8 +330,8 @@ private struct RestoreResultSheet: View {
                         Text(verbatim: failure.reason)
                         PathText(path: failure.path)
                     }
-                }
-                .frame(minHeight: 60, maxHeight: 140)
+                }.workspaceScrolling(.native)
+                    .frame(minHeight: 60, maxHeight: 140)
             }
             HStack {
                 Spacer()

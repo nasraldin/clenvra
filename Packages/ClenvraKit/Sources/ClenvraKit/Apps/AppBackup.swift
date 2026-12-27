@@ -49,6 +49,7 @@ public struct AppBackupInfo: Sendable, Equatable, Identifiable {
     public let items: [AppBackupManifest.Item]
     /// Space the backup itself uses: the size of its zips.
     public let archiveBytes: Int64
+    let snapshot: FileSnapshot
     public var scope: AppBackup.Scope = .wholeApp
 
     /// Size of the backed-up items, as they were on disk.
@@ -203,7 +204,11 @@ public enum AppBackup {
         return names.filter { ($0 as NSString).pathExtension == folderExtension }
             .compactMap { name -> AppBackupInfo? in
                 let url = folder.appending(path: name, directoryHint: .isDirectory)
-                guard let manifest = try? readManifest(url) else { return nil }
+                var directory = stat()
+                guard lstat(url.path(percentEncoded: false), &directory) == 0,
+                    FileSnapshot(directory).kind == .directory,
+                    let manifest = try? readManifest(url)
+                else { return nil }
                 let archives = manifest.items.reduce(Int64(0)) { total, item in
                     var info = stat()
                     let path = url.appending(path: item.archive).path(percentEncoded: false)
@@ -211,7 +216,8 @@ public enum AppBackup {
                 }
                 return AppBackupInfo(
                     url: url, bundleID: manifest.bundleID, name: manifest.name, version: manifest.version,
-                    created: manifest.created, items: manifest.items, archiveBytes: archives, scope: manifest.scope)
+                    created: manifest.created, items: manifest.items, archiveBytes: archives,
+                    snapshot: FileSnapshot(directory), scope: manifest.scope)
             }
             .sorted { $0.created == $1.created ? $0.url.path < $1.url.path : $0.created > $1.created }
     }

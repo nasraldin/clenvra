@@ -8,6 +8,8 @@ import SwiftUI
 /// Highlighting a row (click, arrows) shows its details; the checkbox decides what is cleaned, as in Finder lists
 /// with checkboxes. Nothing scans until the person asks.
 struct RuleReviewView<MoreActions: View>: View {
+    @Environment(\.narrowTable) private var narrowTable
+    @Environment(OperationFeedback.self) private var feedback
     let section: AppSection
     let session: CleanupSession
     /// What this page looks for, shown before the first scan.
@@ -42,22 +44,19 @@ struct RuleReviewView<MoreActions: View>: View {
     var body: some View {
         content
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if !session.groups.isEmpty || isScanning { statusBar }
+            .workspaceFooter {
+                if !session.groups.isEmpty && !isScanning { statusBar }
             }
             .pageSearch(text: $searchText, prompt: "Search by Name or Location", section: section)
-            .toolbar { toolbar }
+            .workspaceToolbar { toolbar }
             .animation(nil, value: showsInspector)
-            .detailsPanel(isPresented: $showsInspector, width: 280) {
+            .detailsPanel(isPresented: $showsInspector) {
                 ReviewInspector(candidates: highlightedCandidates, session: session)
             }
             .sheet(isPresented: $isConfirming) {
-                ConfirmCleanupSheet(
-                    count: session.selectedCount, bytes: session.selectedBytes,
-                    includesPermanentRemoval: session.selectionIncludesPermanentRemoval
-                ) {
+                RuleDeleteReview(session: session) { mode in
                     isConfirming = false
-                    Task { shownSummary = ShownSummary(summary: await session.clean(), isPreview: false) }
+                    Task { feedback.cleanup(await session.clean(mode: mode)) }
                 }
             }
             .sheet(item: $shownSummary) { shown in
@@ -76,21 +75,20 @@ struct RuleReviewView<MoreActions: View>: View {
 
     /// Before the first scan, while the first results come in, and when nothing is listed.
     private var showsState: Bool {
-        (session.lastScanned == nil && !isScanning) || visibleGroups.isEmpty
+        isScanning || session.lastScanned == nil || visibleGroups.isEmpty
     }
 
     @ViewBuilder private var state: some View {
         if session.lastScanned == nil && !isScanning {
             ScanPrompt(section: section, description: introduction) {
-                Task { await session.scan() }
+                Task { await feedback.scanRules(session, section: section) }
             }
-        } else if session.groups.isEmpty, case .scanning(let completed, let total) = session.phase {
-            VStack(spacing: 12) {
-                ProgressView(value: Double(completed), total: Double(max(total, 1)))
-                    .frame(maxWidth: 320)
-                Text("Scanning \(completed) of \(total) locations…")
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
+        } else if case .scanning(let completed, let total) = session.phase {
+            ScanProgressPage(
+                title: Text("Scanning \(Text(section.title))…"),
+                fraction: total > 0 ? Double(completed) / Double(total) : nil, symbol: section.symbol
+            ) {
+                Text("\(completed) of \(total) locations").foregroundStyle(.secondary)
             }
             .accessibilityIdentifier("review.scanning")
         } else if query.isEmpty {
@@ -98,33 +96,37 @@ struct RuleReviewView<MoreActions: View>: View {
                 Label {
                     Text("Nothing to clean")
                 } icon: {
-                    Image(systemName: "checkmark.circle")
+                    PageSuccessMark()
                 }
             } description: {
                 Text("No items were found in this section on this Mac.")
             }
             .accessibilityIdentifier("review.results")
         } else {
-            ContentUnavailableView.search(text: query)
+            EmptySearchPage(query: query)
                 .accessibilityIdentifier("review.results")
         }
     }
 
     private var table: some View {
         GeometryReader { bounds in
-            table(compact: bounds.size.width < 650)
+            table(compact: bounds.size.width < 690)
         }
     }
 
     private func table(compact: Bool) -> some View {
-        Table(of: ReviewRow.self, selection: $highlighted, sortOrder: $sortOrder) {
+        let data = WorkspaceRows(
+            visibleGroups, header: { ReviewRow(group: $0) }, expanded: { expandedBinding($0.category) },
+            children: { sortedRows(of: $0) })
+        return WorkspaceTable(data, selection: $highlighted, sortOrder: $sortOrder) {
             TableColumn(Text("Name"), value: \.name) { row in
-                HStack(spacing: 6) {
-                    checkbox(for: row)
+                TableNameCell(
+                    name: Text(row.category.title), expanded: data.expansion[row.id], check: { checkbox(for: row) }
+                ) {
                     ReviewNameCell(row: row)
                 }
             }
-            .width(min: 146, ideal: 360)
+            .width(min: 146, ideal: 146)
 
             TableColumn(Text("Size"), value: \.size) { row in
                 SizeText(bytes: row.size)
@@ -145,29 +147,21 @@ struct RuleReviewView<MoreActions: View>: View {
             }
             .width(compact ? 94 : 174)
 
-            TableColumn(Text("Modified"), value: \.modifiedSort) { row in
-                if row.modifiedSort > .distantPast {
-                    Text(row.modifiedSort, format: .dateTime.year().month(.abbreviated).day())
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text(verbatim: "—")
-                        .foregroundStyle(.secondary)
-                        .accessibilityLabel(Text("Unknown"))
-                }
-            }
-            .width(compact ? 86 : 116)
-
-        } rows: {
-            ForEach(visibleGroups) { group in
-                DisclosureTableRow(ReviewRow(group: group), isExpanded: expandedBinding(group.category)) {
-                    ForEach(sortedRows(of: group)) { row in
-                        TableRow(row)
+            TableColumnForEach(narrowTable ? [] : [0], id: \.self) { _ in
+                TableColumn(Text("Modified"), value: \.modifiedSort) { row in
+                    if row.modifiedSort > .distantPast {
+                        Text(row.modifiedSort, format: .dateTime.year().month(.abbreviated).day())
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Text(verbatim: "—")
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel(Text("Unknown"))
                     }
                 }
+                .width(compact ? 86 : 116)
             }
+
         }
-        // Group rows already separate the list; grey stripes under short names fall below readable contrast.
-        .alternatingRowBackgrounds(.disabled)
         .contextMenu(forSelectionType: ReviewRow.ID.self) { ids in
             contextMenu(for: ids)
         } primaryAction: { ids in
@@ -179,20 +173,12 @@ struct RuleReviewView<MoreActions: View>: View {
 
     @ViewBuilder private func checkbox(for row: ReviewRow) -> some View {
         if let candidate = row.candidate {
-            Toggle(isOn: checkedBinding(candidate)) {
-                Text("Include \(candidate.name)")
+            if session.canSelect(candidate) {
+                TableCheck(label: Text("Include \(candidate.name)"), checks: [checkedBinding(candidate)])
             }
-            .toggleStyle(.checkbox)
-            .labelsHidden()
-            .disabled(!session.canSelect(candidate))
         } else if let group = session.groups.first(where: { $0.category == row.category }) {
-            let bindings = group.candidates.filter { session.canSelect($0) }.map(checkedBinding)
-            Toggle(sources: bindings, isOn: \.self) {
-                Text("Include all \(Text(group.category.title))")
-            }
-            .toggleStyle(.checkbox)
-            .labelsHidden()
-            .disabled(bindings.isEmpty)
+            let checks = matches(in: group).filter(session.canSelect).map(checkedBinding)
+            TableCheck(label: Text("Include all \(Text(group.category.title))"), checks: checks)
         }
     }
 
@@ -242,9 +228,9 @@ struct RuleReviewView<MoreActions: View>: View {
     // MARK: - Toolbar and status
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItemGroup {
+        WorkspaceToolbarGroup {
             Button {
-                Task { await session.scan() }
+                Task { await feedback.scanRules(session, section: section) }
             } label: {
                 ToolbarLabel(title: session.lastScanned == nil ? "Scan" : "Rescan", symbol: "arrow.clockwise")
             }
@@ -272,44 +258,28 @@ struct RuleReviewView<MoreActions: View>: View {
 
         ToolbarSpacer(.fixed)
 
-        ToolbarItem {
+        WorkspaceToolbarItem {
             PrimaryActionButton(
-                help: "Review and move the included items to the Trash (⌘⌫)",
+                help: "Review selected items (⌘⌫)",
                 isDisabled: isBusy || session.selection.isEmpty
             ) {
                 isConfirming = true
             }
         }
 
-        ToolbarItem {
+        WorkspaceToolbarItem {
             InspectorToggle(isPresented: $showsInspector)
         }
     }
 
     private var statusBar: some View {
-        HStack(spacing: 8) {
-            if session.phase == .cleaning {
-                ProgressView().controlSize(.small)
-                Text("Moving to the Trash…")
-            } else if case .scanning(let completed, let total) = session.phase {
-                ProgressView(value: Double(completed), total: Double(max(total, 1)))
-                    .frame(width: 120)
-                Text("Still scanning…")
-                    .accessibilityIdentifier("review.scanning")
-            } else {
-                SelectionReadout(count: session.selectedCount, bytes: session.selectedBytes, included: true)
-                if let scanned = session.lastScanned {
-                    Spacer()
-                    Text("Scanned \(scanned.formatted(.relative(presentation: .named)))")
-                        .foregroundStyle(.secondary)
-                }
-            }
-            if session.lastScanned == nil || isBusy { Spacer() }
-        }
-        .font(.callout)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 8)
-        .statusBarBackground()
+        let paths = session.groups.flatMap { matches(in: $0) }.filter(session.canSelect).map(\.path)
+        return TableSelectionFooter(
+            page: section.rawValue, selected: session.selection, eligible: Set(paths),
+            bytes: session.selectedBytes, busy: isBusy, scanned: session.lastScanned,
+            update: { paths in
+                for path in session.selection.symmetricDifference(paths) { session.toggle(path) }
+            }, review: { isConfirming = true })
     }
 
     // MARK: - Data
@@ -425,4 +395,54 @@ private struct ShownSummary: Identifiable {
     let id = UUID()
     let summary: CleanupSummary
     let isPreview: Bool
+}
+
+private struct RuleDeleteReview: View {
+    let session: CleanupSession
+    let confirm: (DeletionMode) -> Void
+
+    var body: some View {
+        let selected = session.selection
+        let groups = session.groups.compactMap { group -> (category: CleanupCategory, files: [CleanupCandidate])? in
+            let files = group.candidates.filter { selected.contains($0.path) }
+            return files.isEmpty ? nil : (group.category, files)
+        }
+        let forced = session.selectionIncludesPermanentRemoval
+        let canDelete = session.canDeletePermanently
+        DeleteReviewSheet(
+            title: Text("Delete selected items?"), count: selected.count, bytes: session.selectedBytes,
+            allowsTrash: !forced || !canDelete, allowsPermanent: canDelete,
+            trashTitle: forced ? "Clean Up" : "Move to Trash"
+        ) {
+            ForEach(groups, id: \.category) { group in
+                if group.category != groups.first?.category { Divider() }
+                DeleteReviewRow(
+                    title: Text(group.category.title), count: group.files.count,
+                    bytes: group.files.reduce(0) { $0 + $1.reclaimableSize },
+                    identifier: "cleanup.review." + group.category.rawValue
+                ) {
+                    PopoverRow.icon(group.category.symbol)
+                } details: {
+                    LazyVStack(alignment: .leading, spacing: 6) {
+                        ForEach(group.files, id: \.path) { item in
+                            HStack {
+                                PathText(path: item.path)
+                                Spacer()
+                                SizeText(bytes: item.reclaimableSize).fixedSize()
+                            }
+                        }
+                    }
+                }
+            }
+        } options: {
+            if forced && !canDelete {
+                Text("Trash contents and archived system logs are deleted permanently. Other items move to Trash.")
+                    .font(.callout)
+            } else if forced {
+                Text("This selection includes items that can only be deleted permanently.").font(.callout)
+            }
+        } confirm: {
+            confirm($0)
+        }
+    }
 }

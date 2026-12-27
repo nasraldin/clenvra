@@ -20,6 +20,10 @@ public struct CleanupSummary: Sendable, Equatable {
 
     public init() {}
 
+    public mutating func addMissingBackup(_ path: String) {
+        problems.append(Problem(path: path, reason: .notAttempted))
+    }
+
     /// The summary of one deletion run. Every section builds its result sheet this way.
     public init(results: [DeletionResult]) {
         self.init()
@@ -229,6 +233,10 @@ public final class CleanupSession {
         selection.contains { action(for: $0) == .removePermanently }
     }
 
+    public var canDeletePermanently: Bool {
+        !selection.contains { isElevated($0) && action(for: $0) == .moveToTrash }
+    }
+
     private func action(for path: String) -> CleanupAction? {
         candidatesByPath[path].flatMap { actionsByRule[$0.ruleID] }
     }
@@ -236,7 +244,7 @@ public final class CleanupSession {
     /// Moves the selection to the Trash and empties selected Trash items (or checks both, when `dryRun`), then
     /// rescans. Reveal-only items are never acted on.
     @discardableResult
-    public func clean(dryRun: Bool = false) async -> CleanupSummary {
+    public func clean(mode: DeletionMode = .moveToTrash, dryRun: Bool = false) async -> CleanupSummary {
         let paths = selection.sorted()
         func items(_ action: CleanupAction, elevated: Bool) -> [DeletionItem] {
             paths.filter { self.action(for: $0) == action && isElevated($0) == elevated }
@@ -245,13 +253,14 @@ public final class CleanupSession {
         phase = .cleaning
         let operationID = UUID()
         var results = await deleter.run(
-            items(.moveToTrash, elevated: false), mode: .moveToTrash, dryRun: dryRun, operationID: operationID)
+            items(.moveToTrash, elevated: false), mode: mode, dryRun: dryRun, operationID: operationID)
         let toRemove = items(.removePermanently, elevated: false)
         if !toRemove.isEmpty {
             results += await deleter.run(toRemove, mode: .irreversible, dryRun: dryRun, operationID: operationID)
         }
         for (action, mode) in [
-            (CleanupAction.moveToTrash, HelperRequest.Mode.moveToTrash), (.removePermanently, .irreversible),
+            (CleanupAction.moveToTrash, mode == .irreversible ? HelperRequest.Mode.irreversible : .moveToTrash),
+            (.removePermanently, .irreversible),
         ] {
             let elevated = items(action, elevated: true)
             guard !elevated.isEmpty else { continue }

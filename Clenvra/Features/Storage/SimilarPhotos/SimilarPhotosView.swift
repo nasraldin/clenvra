@@ -7,11 +7,19 @@ import SwiftUI
 /// photo pre-selected) → confirm → move the selected photos to the Trash. Clicking a photo compares it with its
 /// group's keeper in the details panel.
 struct SimilarPhotosView: View {
+    @Environment(OperationFeedback.self) private var feedback
+
+    private func scan() async {
+        await session.scan()
+        feedback.scan(
+            .similarPhotos,
+            count: Set(session.groups.flatMap(\.photos).map(\.path) + session.lowQualityPhotos.map(\.path)).count,
+            bytes: session.markedBytes, skipped: session.skipped.count, cancelled: !session.lastScanWasComplete)
+    }
     let session: SimilarPhotosSession
 
     @State private var isShowingOptions = false
     @State private var isConfirming = false
-    @State private var shownSummary: StorageShownSummary?
     @State private var previewURL: URL?
     @State private var focusedPath: String?
     @State private var showsInspector = false
@@ -24,21 +32,18 @@ struct SimilarPhotosView: View {
         VStack(spacing: 0) { content }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .pageSearch(text: $searchText, prompt: "Search by File Name", section: .similarPhotos)
-            .toolbar { toolbar }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+            .workspaceToolbar { toolbar }
+            .workspaceFooter {
                 if hasResults { statusBar }
             }
-            .detailsPanel(isPresented: $showsInspector, width: 360) {
+            .detailsPanel(isPresented: $showsInspector, style: .comparison) {
                 SimilarPhotoComparison(session: session, path: focusedPath)
             }
             .sheet(isPresented: $isConfirming) {
-                ConfirmCleanupSheet(count: session.markedCount, bytes: session.markedBytes) {
+                ConfirmCleanupSheet(paths: session.marked, bytes: session.markedBytes, symbol: "photo") { mode in
                     isConfirming = false
-                    Task { shownSummary = StorageShownSummary(summary: await session.moveMarkedToTrash()) }
+                    Task { feedback.cleanup(await session.moveMarkedToTrash(mode: mode)) }
                 }
-            }
-            .sheet(item: $shownSummary) { shown in
-                CleanupResultSheet(summary: shown.summary, isPreview: false)
             }
             .quickLookPreview($previewURL, in: previewURLs)
             .task { await session.loadDefaultRoots() }
@@ -70,7 +75,7 @@ struct SimilarPhotosView: View {
         switch session.phase {
         case .idle:
             SimilarPhotosStartView(session: session) {
-                Task { await session.scan() }
+                Task { await scan() }
             }
         case .scanning(let progress):
             SimilarPhotosProgressView(progress: progress) {
@@ -82,7 +87,11 @@ struct SimilarPhotosView: View {
                     Label {
                         Text("No similar photos found")
                     } icon: {
-                        Image(systemName: "checkmark.circle")
+                        if session.lastScanWasComplete {
+                            PageSuccessMark()
+                        } else {
+                            EmptyPageIcon("stop.circle", color: .secondary)
+                        }
                     }
                 } description: {
                     if session.lastScanWasComplete {
@@ -106,11 +115,11 @@ struct SimilarPhotosView: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItemGroup {
+        WorkspaceToolbarGroup {
             ScanButton(
                 isScanning: { if case .scanning = session.phase { true } else { false } }(),
                 isDisabled: session.phase == .removing || session.roots.isEmpty,
-                scan: { Task { await session.scan() } }, stop: { session.cancelScan() })
+                scan: { Task { await scan() } }, stop: { session.cancelScan() })
 
             ExpandAllButton(allExpanded: expansion.allBinding(sectionIDs))
                 .disabled(!hasResults)
@@ -145,24 +154,23 @@ struct SimilarPhotosView: View {
             .disabled(session.phase == .idle)
             // A popover, not an inspector: an inspector here would push the results under the toolbar.
             .popover(isPresented: $isShowingOptions, arrowEdge: .bottom) {
-                SimilarPhotosFolders(session: session)
-                    .frame(width: 380, height: 320)
+                SimilarPhotosFolders(session: session, inPopover: true)
             }
 
         }
 
         ToolbarSpacer(.fixed)
 
-        ToolbarItem {
+        WorkspaceToolbarItem {
             PrimaryActionButton(
-                help: "Review and move the selected photos to the Trash (⌘⌫)",
+                help: "Review selected items (⌘⌫)",
                 isDisabled: session.phase != .ready || session.markedCount == 0
             ) {
                 isConfirming = true
             }
         }
 
-        ToolbarItem {
+        WorkspaceToolbarItem {
             InspectorToggle(isPresented: $showsInspector)
         }
     }
@@ -184,81 +192,40 @@ struct SimilarPhotosView: View {
     }
 
     private var statusBar: some View {
-        SelectionStatusBar(
-            count: session.markedCount, bytes: session.markedBytes,
-            working: session.phase == .removing ? "Moving to the Trash…" : nil)
+        let query = AppSearch.normalized(searchText)
+        var photos = session.groups.filter { SimilarPhotoGroupsList.matches($0.photos, query) }.flatMap(\.photos)
+        if SimilarPhotoGroupsList.matches(session.lowQualityPhotos, query) { photos += session.lowQualityPhotos }
+        let keepers = Set(session.groups.map { session.keeper(of: $0) })
+        let eligible = Set(photos.map(\.path)).subtracting(keepers)
+        return TableSelectionFooter(
+            page: "similarPhotos", selected: session.marked, eligible: eligible,
+            bytes: session.markedBytes, busy: session.phase != .ready, selectTitle: "Select All Except Kept Photos",
+            update: { paths in
+                if paths.isEmpty {
+                    session.clearSelection()
+                } else {
+                    session.selectSuggested(matching: paths)
+                }
+            }, review: { isConfirming = true })
     }
 }
 
-/// The folders to search; used on the start screen and in the inspector.
+/// The folders to search; used on the start screen and in the options popover.
 private struct SimilarPhotosFolders: View {
     let session: SimilarPhotosSession
 
+    var inPopover = false
+
     var body: some View {
-        Form {
-            Section {
-                if session.roots.isEmpty {
-                    Text("Add at least one folder to search.")
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(session.roots, id: \.self) { root in
-                    HStack {
-                        Image(nsImage: IconCache.shared.icon(forFile: root))
-                            .resizable()
-                            .frame(width: 18, height: 18)
-                            .accessibilityHidden(true)
-                        PathText(path: root)
-                        Spacer()
-                        Button {
-                            session.removeRoot(root)
-                        } label: {
-                            Label {
-                                Text("Remove")
-                            } icon: {
-                                Image(systemName: "minus.circle")
-                            }
-                            .labelStyle(.iconOnly)
-                        }
-                        .buttonStyle(.borderless)
-                        .help(Text("Remove"))
-                    }
-                }
-                Button {
-                    chooseFolders()
-                } label: {
-                    Label {
-                        Text("Add Folder…")
-                    } icon: {
-                        Image(systemName: "plus")
-                    }
-                }
-            } header: {
-                Text("Folders to Search")
-            } footer: {
-                Text("Hidden files and the Photos library are not searched.")
-                    .foregroundStyle(.secondary)
-            }
-        }
-        .formStyle(.grouped)
-        .disabled(isBusy)
+        SearchFolderOptions(
+            roots: session.roots, addRoot: session.addRoot, removeRoot: session.removeRoot,
+            isBusy: isBusy, inPopover: inPopover)
     }
 
     private var isBusy: Bool {
         switch session.phase {
         case .scanning, .removing: true
         case .idle, .ready: false
-        }
-    }
-
-    private func chooseFolders() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = true
-        panel.prompt = String(localized: "Add")
-        guard panel.runModal() == .OK else { return }
-        for url in panel.urls {
-            session.addRoot(url.path(percentEncoded: false))
         }
     }
 }
@@ -269,22 +236,12 @@ private struct SimilarPhotosStartView: View {
     let start: () -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
+        FolderSearchStart(
+            section: .similarPhotos,
+            explanation: "The best photo in every group is kept; the others are selected for you to review.",
+            buttonTitle: "Find Similar Photos", canStart: !session.roots.isEmpty, start: start
+        ) {
             SimilarPhotosFolders(session: session)
-            HStack {
-                Text("The best photo in every group is kept; the others are selected for you to review.")
-                    .foregroundStyle(.secondary)
-                Spacer()
-                Button(action: start) {
-                    Text("Find Similar Photos")
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .keyboardShortcut(.defaultAction)
-                .disabled(session.roots.isEmpty)
-            }
-            .padding(16)
-            .statusBarBackground()
         }
     }
 }
@@ -295,31 +252,18 @@ private struct SimilarPhotosProgressView: View {
     let cancel: () -> Void
 
     var body: some View {
-        VStack(spacing: 12) {
-            if progress.phase == .analyzing, progress.imagesFound > 0 {
-                ProgressView(value: Double(progress.imagesAnalyzed), total: Double(progress.imagesFound))
-                    .progressViewStyle(.linear)
-                    .frame(maxWidth: 320)
-            } else {
-                ProgressView()
-                    .controlSize(.large)
-            }
-            title
-                .font(.headline)
-            detail
-                .foregroundStyle(.secondary)
-                .monospacedDigit()
-            Button(action: cancel) {
-                Text("Stop")
-            }
-            .keyboardShortcut(.cancelAction)
+        let fraction =
+            progress.phase == .analyzing && progress.imagesFound > 0
+            ? Double(progress.imagesAnalyzed) / Double(progress.imagesFound) : nil
+        ScanProgressPage(
+            title: title, fraction: fraction, symbol: "photo.on.rectangle", stopTitle: "Stop", stop: cancel
+        ) {
+            detail.foregroundStyle(.secondary)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("review.scanning")
     }
 
-    @ViewBuilder private var title: some View {
+    private var title: Text {
         switch progress.phase {
         case .listing: Text("Looking for photos…")
         case .analyzing: Text("Comparing photos…")

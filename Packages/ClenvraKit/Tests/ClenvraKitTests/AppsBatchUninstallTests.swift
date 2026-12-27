@@ -153,20 +153,21 @@ struct AppsBatchUninstallTests {
         #expect(result.skipped.map(\.reason) == [.changed])
     }
 
-    @Test("a backup is moved to the Trash through the deletion gate and logged")
-    func trashBackup() async throws {
+    @Test("trashBackup honors both removal modes", arguments: [false, true])
+    func trashBackup(permanent: Bool) async throws {
         let writer = try fixture.app("com.example.writer", name: "Writer")
         let session = session()
         await session.load()
         _ = try await AppBackup.create(app: writer, items: [writer.id], in: backups)
         let backup = try #require(AppBackup.list(in: backups).first)
 
-        let summary = try #require(await session.trashBackup(backup))
+        let summary = try #require(await session.trashBackup(backup, mode: permanent ? .irreversible : .moveToTrash))
 
-        #expect(summary.movedToTrashCount == 1)
+        #expect((permanent ? summary.removedPermanentlyCount : summary.movedToTrashCount) == 1)
         #expect(AppBackup.list(in: backups).isEmpty)
         #expect(fixture.exists("Applications/Writer.app"))
-        #expect(try FileManager.default.contentsOfDirectory(atPath: fixture.path(".Trash")).count == 1)
+        #expect(
+            try FileManager.default.contentsOfDirectory(atPath: fixture.path(".Trash")).count == (permanent ? 0 : 1))
         #expect(await session.trashBackup(backup) == nil)
     }
 

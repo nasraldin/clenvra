@@ -4,6 +4,7 @@ import SwiftUI
 /// Backs up apps without removing anything: the whole app (to keep its state, for example before an upgrade) or
 /// only its settings.
 struct AppBackupOptionsSheet: View {
+    @State private var feedback = OperationFeedback()
     let session: AppsSession
     let apps: [InstalledApp]
     let folder: URL
@@ -33,9 +34,9 @@ struct AppBackupOptionsSheet: View {
                             .foregroundStyle(.secondary)
                     }
                 }
-            }
-            .frame(minHeight: 80, maxHeight: 200)
-            .accessibilityIdentifier("applications.backup.apps")
+            }.workspaceScrolling(.native)
+                .frame(minHeight: 80, maxHeight: 200)
+                .accessibilityIdentifier("applications.backup.apps")
             Picker(selection: $scope) {
                 Text("Whole app").tag(AppBackup.Scope.wholeApp)
                 Text("Settings only").tag(AppBackup.Scope.settingsOnly)
@@ -91,6 +92,7 @@ struct AppBackupOptionsSheet: View {
         }
         .padding(24)
         .frame(width: 480)
+        .overlay(alignment: .top) { OperationBanner(feedback: feedback) }
     }
 
     private var scopeExplanation: LocalizedStringResource {
@@ -113,15 +115,19 @@ struct AppBackupOptionsSheet: View {
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
-            }
-            .frame(minHeight: 60, maxHeight: 140)
+            }.workspaceScrolling(.native)
+                .frame(minHeight: 60, maxHeight: 140)
         }
     }
 
     private func backUp() {
         isWorking = true
         Task {
-            run = await session.backUp(apps, scope: scope, in: folder)
+            let result = await session.backUp(apps, scope: scope, in: folder)
+            run = result
+            let status: OperationFeedback.Status =
+                result.failed.isEmpty ? .success : result.made.isEmpty ? .failure : .partial
+            feedback.show(status, "App Backups", String(localized: "\(result.made.count) backups were made."))
             isWorking = false
         }
     }

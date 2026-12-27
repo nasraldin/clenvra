@@ -2,164 +2,232 @@ import AppKit
 import ClenvraKit
 import SwiftUI
 
-/// Browser history, cookies, open tabs and site data (CL-7). Opened deliberately from the Cleanup toolbar because
-/// it signs people out of websites: every data type of every profile is opt-in, and nothing is ever pre-selected.
-struct BrowserDataSheet: View {
+struct BrowserDataView: View {
+    @Environment(OperationFeedback.self) private var feedback
     let session: BrowserDataSession
     /// Whether a browser is open; read once per scan, off the main thread.
     let ownerState: @Sendable (String) -> OwnerState
 
     @State private var ownerStates: [Browser: OwnerState] = [:]
-    @State private var isConfirming = false
-    @State private var shownSummary: BrowserDataSummary?
+    private struct Request: Identifiable {
+        let id = UUID()
+        let items: [BrowserDataItem]
+    }
+    @State private var request: Request?
+    @State private var activeMode = DeletionMode.moveToTrash
 
-    @Environment(\.dismiss) private var dismiss
+    @State private var expanded: Set<Browser> = []
+    @State private var scanTask: Task<Void, Never>?
+    @State private var installed: [Browser: NSImage] = [:]
+
+    @State private var searchText = ""
+
+    private var content: some View {
+        VStack(spacing: 0) {
+            switch session.phase {
+            case .idle:
+                ScanPrompt(
+                    section: .browserData, description: "Review browsing records and clear temporary files.",
+                    buttonTitle: "Scan Browsers", action: start)
+            case .scanning:
+                ScanProgressPage(
+                    title: Text("Scanning your browsers…"),
+                    fraction: Double(session.completedBrowsers) / Double(Browser.allCases.count),
+                    stopTitle: "Cancel",
+                    stop: scanTask == nil
+                        ? nil
+                        : {
+                            cancel()
+                            feedback.show(.cancelled, "Scan cancelled", String(localized: AppSection.browserData.title))
+                        }
+                ) { EmptyView() }
+            case .cleaning:
+                ProgressView(activeMode == .irreversible ? "Deleting permanently…" : "Moving to the Trash…")
+            case .ready:
+                results
+                footer
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onAppear {
+            for browser in Browser.allCases {
+                if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser.bundleIdentifier) {
+                    installed[browser] = IconCache.shared.icon(forFile: url.path(percentEncoded: false))
+                }
+            }
+            if session.phase == .ready { Task { await refreshOwnerStates() } }
+        }
+        .onDisappear {
+            cancel()
+            clearSelection()
+        }
+    }
 
     var body: some View {
+        content
+            .pageSearch(text: $searchText, prompt: "Search Browsers", section: .browserData)
+            .workspaceToolbar { toolbar }
+            .sheet(item: $request) { review in
+                ConfirmBrowserDataSheet(items: review.items, icons: installed) { mode in
+                    request = nil
+                    Task { await clean(review, mode: mode) }
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("browserData")
+    }
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        WorkspaceToolbarItem {
+            Button(action: start) {
+                ToolbarLabel(title: session.phase == .idle ? "Scan Browsers" : "Rescan", symbol: "arrow.clockwise")
+            }
+            .keyboardShortcut("r")
+            .disabled(session.phase == .scanning || session.phase == .cleaning)
+        }
+    }
+
+    private func start() {
+        guard scanTask == nil else { return }
+        scanTask = Task {
+            await rescan()
+            scanTask = nil
+        }
+    }
+
+    private func cancel() { scanTask?.cancel() }
+
+    private var results: some View {
         VStack(spacing: 0) {
-            header
+            VStack(spacing: 6) {
+                Text("Review browser data").font(.title.bold())
+                Text("Removing cookies or site data signs you out of websites.").foregroundStyle(.secondary)
+            }.padding(.bottom, WorkspaceLayout.gap)
             Divider()
-            content
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            Divider()
-            footer
-        }
-        .frame(minWidth: 620, idealWidth: 680, minHeight: 520, idealHeight: 640)
-        .sheet(isPresented: $isConfirming) {
-            ConfirmBrowserDataSheet(
-                groups: selectedGroups, count: session.selectedCount, bytes: session.selectedBytes
-            ) {
-                isConfirming = false
-                Task { await clean() }
-            }
-        }
-        .sheet(item: $shownSummary) { shown in
-            CleanupResultSheet(summary: shown.summary, isPreview: false)
-        }
-        .task { await rescan() }
-        .accessibilityIdentifier("browserData")
-    }
-
-    // MARK: - Layout
-
-    private var header: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "hand.raised")
-                .font(.title2)
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Browser History & Cookies")
-                    .font(.title3.bold())
-                    .accessibilityAddTraits(.isHeader)
-                Text("Choose exactly what to remove from each browser. Nothing is selected for you.")
-                    .foregroundStyle(.secondary)
-                Text("Removing cookies or site data signs you out of websites.")
-                    .font(.callout.weight(.semibold))
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(20)
-    }
-
-    @ViewBuilder private var content: some View {
-        if browsers.isEmpty {
-            if session.phase == .ready {
+            if browsers.isEmpty && !searchText.isEmpty {
+                EmptySearchPage(query: searchText)
+            } else if browsers.isEmpty {
                 ContentUnavailableView {
                     Label {
                         Text("No browser data found")
                     } icon: {
-                        Image(systemName: "checkmark.circle")
+                        PageSuccessMark()
                     }
-                } description: {
-                    Text("No supported browser keeps history, cookies or site data on this Mac.")
                 }
             } else {
-                VStack(spacing: 12) {
-                    ProgressView()
-                    Text("Scanning…")
-                        .foregroundStyle(.secondary)
-                }
-            }
-        } else {
-            List {
-                ForEach(browsers, id: \.self) { browser in
-                    Section {
-                        BrowserNotes(
-                            browser: browser, skipped: skipped(for: browser),
-                            isBlocked: isBlocked(browser), ownerState: ownerStates[browser])
-                        ForEach(profiles(of: browser)) { profile in
-                            if showsProfileNames(of: browser) {
-                                Text(verbatim: profile.profile.name)
-                                    .font(.subheadline.weight(.semibold))
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityAddTraits(.isHeader)
-                            }
-                            ForEach(profile.groups) { group in
-                                BrowserDataRow(group: group, session: session)
-                            }
-                        }
-                    } header: {
-                        Label {
-                            Text(verbatim: browser.displayName)
-                                .font(.headline)
-                        } icon: {
-                            Image(systemName: "globe")
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(browsers, id: \.self) { browser in
+                            if browser != browsers.first { Divider().padding(.leading, 40) }
+                            browserRow(browser)
                         }
                     }
-                }
+                }.workspaceScrolling()
             }
-            .disabled(session.phase != .ready)
-            .accessibilityIdentifier("browserData.list")
+        }.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    private func browserRow(_ browser: Browser) -> some View {
+        let items = session.groups.filter { $0.browser == browser }.flatMap(\.items)
+        let available = items.filter { $0.status == .available }
+        let bindings = available.map { item in
+            Binding(
+                get: { session.selection.contains(item.path) },
+                set: { value in
+                    if session.selection.contains(item.path) != value { session.toggle(item.path) }
+                })
         }
+        let open = expanded.contains(browser)
+        let issues = skipped(for: browser)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: TableRowLayout.gap) {
+                if !items.isEmpty || !issues.isEmpty {
+                    TableDisclosureButton(
+                        name: Text(verbatim: browser.displayName),
+                        expanded: Binding(
+                            get: { expanded.contains(browser) },
+                            set: { value in
+                                if value { expanded.insert(browser) } else { expanded.remove(browser) }
+                            })
+                    )
+                    .accessibilityIdentifier("browserData.details." + browser.rawValue)
+                }
+                TableCheck(label: Text(verbatim: browser.displayName), checks: bindings)
+                    .accessibilityIdentifier("browserData.select." + browser.rawValue)
+                BrowserIcon(image: installed[browser], size: 28)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: browser.displayName).font(.headline)
+                    if items.isEmpty {
+                        Text(issues.isEmpty ? "Nothing found" : "Access limited").foregroundStyle(.secondary)
+                    } else {
+                        HStack(spacing: 6) {
+                            Text("\(items.count) items")
+                            Text(verbatim: "·")
+                            SizeText(bytes: items.reduce(0) { $0 + $1.candidate.reclaimableSize })
+                        }.foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+            }.frame(minHeight: 46)
+            BrowserNotes(
+                browser: browser, skipped: open ? issues : [], isBlocked: isBlocked(browser),
+                ownerState: ownerStates[browser]
+            )
+            .padding(.leading, TableRowLayout.indent)
+            if !open && !issues.isEmpty && !items.isEmpty {
+                Label("Access limited", systemImage: "lock").foregroundStyle(.secondary).font(.callout).padding(
+                    .leading, 34)
+            }
+            if !open && available.contains(where: { $0.removesBookmarks }) {
+                Label {
+                    Text(BrowserDataGroup.bookmarksWarning)
+                } icon: {
+                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                }
+                .font(.callout).padding(.leading, TableRowLayout.indent)
+            }
+            if open && !items.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(profiles(of: browser)) { profile in
+                        if showsProfileNames(of: browser) {
+                            Text(verbatim: profile.profile.name).font(.headline).foregroundStyle(.secondary)
+                        }
+                        ForEach(profile.groups) { group in
+                            BrowserDataRow(group: group, session: session).frame(minHeight: 42)
+                            if group.id != profile.groups.last?.id { Divider() }
+                        }
+                    }
+                }.padding(14).workspacePanel().padding(.leading, TableRowLayout.indent)
+            }
+        }.padding(.vertical, 10)
     }
 
     private var footer: some View {
-        HStack(spacing: 12) {
-            Button {
-                Task { await rescan() }
-            } label: {
-                Label {
-                    Text("Rescan")
-                } icon: {
-                    Image(systemName: "arrow.clockwise")
-                }
-            }
-            .keyboardShortcut("r", modifiers: .command)
-            .disabled(session.phase != .ready)
+        SelectionFooter(
+            title: presetTitle, count: session.selectedCount, bytes: session.selectedBytes,
+            menuID: "browserData.presets", deleteID: "browserData.remove",
+            review: { request = Request(items: selectedItems) },
+            options: {
+                Button("Recommended Selection") { apply(.recommended) }.disabled(
+                    !session.items.contains { $0.status == .available && $0.dataType == .caches })
+                Divider()
+                Button("Select All") { apply(.all) }
+                Button("Select None") { session.select(.none) }
+            })
+    }
 
-            if session.phase == .cleaning {
-                ProgressView().controlSize(.small)
-                Text("Moving to the Trash…")
-            } else if session.phase == .scanning {
-                ProgressView().controlSize(.small)
-                Text("Scanning…")
-            } else {
-                Text("\(session.selectedCount) items selected")
-                Text(verbatim: "·").foregroundStyle(.tertiary)
-                Text("Frees about \(session.selectedBytes.formatted(.byteCount(style: .file)))")
-            }
+    private func apply(_ preset: BrowserDataSession.Preset) {
+        searchText = ""
+        session.select(preset)
+    }
 
-            Spacer()
-
-            Button {
-                dismiss()
-            } label: {
-                Text("Done")
-            }
-            .keyboardShortcut(.cancelAction)
-
-            Button(role: .destructive) {
-                isConfirming = true
-            } label: {
-                Text("Move to Trash…")
-            }
-            .disabled(session.phase != .ready || session.selection.isEmpty)
-            .accessibilityIdentifier("browserData.remove")
+    private var presetTitle: LocalizedStringResource {
+        let available = session.items.filter { $0.status == .available }
+        if session.selection.isEmpty { return "Select None" }
+        if session.selection == Set(available.filter { $0.dataType == .caches }.map(\.path)) {
+            return "Recommended Selection"
         }
-        .font(.callout)
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+        return session.selectedCount == available.count ? "Select All" : "Custom Selection"
     }
 
     // MARK: - Data
@@ -168,7 +236,14 @@ struct BrowserDataSheet: View {
     private var browsers: [Browser] {
         let found = Set(session.groups.map(\.browser)).union(
             session.skipped.compactMap { Browser(skippedPath: $0.path) })
-        return Browser.allCases.filter(found.contains)
+        let query = AppSearch.normalized(searchText)
+        return Browser.allCases.filter { browser in
+            guard found.contains(browser) || installed[browser] != nil else { return false }
+            let names = session.groups.filter { $0.browser == browser }.flatMap {
+                [$0.profile.name, String(localized: $0.dataType.title)]
+            }
+            return query.isEmpty || AppSearch.matches(query, any: [browser.displayName] + names)
+        }
     }
 
     private func profiles(of browser: Browser) -> [ProfileGroups] {
@@ -203,8 +278,8 @@ struct BrowserDataSheet: View {
         }
     }
 
-    private var selectedGroups: [BrowserDataGroup] {
-        session.groups.filter { group in group.items.contains { session.selection.contains($0.path) } }
+    private var selectedItems: [BrowserDataItem] {
+        session.items.filter { session.selection.contains($0.path) }
     }
 
     // MARK: - Actions
@@ -213,24 +288,33 @@ struct BrowserDataSheet: View {
         guard session.phase == .idle || session.phase == .ready else { return }
         clearSelection()
         await session.scan()
+        guard !Task.isCancelled else { return }
+        feedback.scan(
+            .browserData, count: session.items.count,
+            bytes: session.items.reduce(0) { $0 + $1.candidate.reclaimableSize }, skipped: session.skipped.count)
         // The engine keeps earlier choices that are still available; this screen never carries a choice over.
         clearSelection()
         await refreshOwnerStates()
     }
 
-    private func clean() async {
-        let summary = await session.clean()
+    private func clean(_ review: Request, mode: DeletionMode) async {
+        guard session.phase == .ready, !review.items.isEmpty, review.items == selectedItems else {
+            feedback.show(.failure, "Cleanup failed", String(localized: "The selection changed. Review it again."))
+            return
+        }
+        activeMode = mode
+        let summary = await session.clean(mode: mode)
         clearSelection()
         await refreshOwnerStates()
-        shownSummary = BrowserDataSummary(summary: summary)
+        feedback.cleanup(summary)
     }
 
     private func clearSelection() {
-        for path in session.selection { session.toggle(path) }
+        session.select(.none)
     }
 
     private func refreshOwnerStates() async {
-        let browsers = browsers
+        let browsers = Browser.allCases
         let ownerState = ownerState
         ownerStates = await Task.detached {
             Dictionary(uniqueKeysWithValues: browsers.map { ($0, ownerState($0.bundleIdentifier)) })
@@ -243,11 +327,6 @@ private struct ProfileGroups: Identifiable {
     var groups: [BrowserDataGroup]
 
     var id: String { profile.id }
-}
-
-private struct BrowserDataSummary: Identifiable {
-    let id = UUID()
-    let summary: CleanupSummary
 }
 
 /// Why a browser's rows are unavailable: it is open, or macOS kept some of its data from being read.
@@ -346,6 +425,7 @@ private struct BrowserDataRow: View {
                     }
                 }
                 Spacer(minLength: 12)
+                Text("\(group.items.count) items").foregroundStyle(.secondary).monospacedDigit()
                 SizeText(bytes: group.size)
                     .frame(minWidth: 80, alignment: .trailing)
             }
@@ -353,5 +433,6 @@ private struct BrowserDataRow: View {
         .toggleStyle(.checkbox)
         .disabled(available.isEmpty)
         .help(Text(verbatim: group.profile.path))
+        .accessibilityIdentifier("browserData.group." + group.browser.rawValue + "." + group.dataType.rawValue)
     }
 }

@@ -148,14 +148,14 @@ struct CleanupSessionTests {
         #expect(FileManager.default.fileExists(atPath: path("Library/Caches/com.vendor.big")))
     }
 
-    @Test("cleaning moves the selection to the Trash, reports the result and rescans")
-    func clean() async throws {
+    @Test("clean honors both removal modes", arguments: [false, true])
+    func clean(permanent: Bool) async throws {
         let session = session()
         await session.scan()
 
-        let summary = await session.clean()
+        let summary = await session.clean(mode: permanent ? .irreversible : .moveToTrash)
 
-        #expect(summary.movedToTrashCount == 2)
+        #expect((permanent ? summary.removedPermanentlyCount : summary.movedToTrashCount) == 2)
         #expect(summary.freedBytes >= 301_000)
         #expect(summary.problems.isEmpty)
         #expect(!FileManager.default.fileExists(atPath: path("Library/Caches/com.vendor.big")))

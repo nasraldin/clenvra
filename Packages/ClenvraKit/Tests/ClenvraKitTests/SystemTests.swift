@@ -6,6 +6,14 @@ import Testing
 
 @Suite("HealthSampler")
 struct HealthSamplerTests {
+    @Test("battery capacity estimates use design capacity and ignore invalid readings")
+    func capacityEstimate() {
+        #expect(HealthSampler.capacityPercent(nominal: 7513, design: 8694) == 86)
+        #expect(HealthSampler.capacityPercent(nominal: 4100, design: 4000) == 100)
+        #expect(HealthSampler.capacityPercent(nominal: 0, design: 4000) == nil)
+        #expect(HealthSampler.capacityPercent(nominal: 4000, design: 0) == nil)
+    }
+
     @Test("memory pressure level maps sysctl values to normal, warning, and critical")
     func memoryPressureLevels() {
         #expect(HealthSampler.memoryPressureLevel(forSysctlValue: 0) == .normal)

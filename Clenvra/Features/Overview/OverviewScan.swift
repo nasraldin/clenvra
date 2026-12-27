@@ -46,7 +46,7 @@ enum OverviewArea: CaseIterable, Identifiable {
             if environment.startupSession.isLoading {
                 .running
             } else {
-                environment.startupSession.items.isEmpty ? .notRun : .done
+                environment.startupSession.hasLoaded ? .done : .notRun
             }
         case .security:
             if environment.systemSession.isCheckingSecurity {
@@ -88,87 +88,110 @@ extension OverviewArea {
     }
 }
 
-/// One line per area: spinner while it runs, then a checkmark and what it found.
-struct OverviewScanList: View {
+/// Each column keeps its place as the scan description changes to progress and then a review link.
+struct OverviewScanList<Actions: View>: View {
+    @Environment(\.overviewLayout) private var layout
     let environment: AppEnvironment
     let navigate: (AppSection) -> Void
+    @ViewBuilder let actions: () -> Actions
 
     var body: some View {
-        VStack(spacing: 0) {
-            ForEach(OverviewArea.allCases) { area in
-                let state = area.state(in: environment)
-                if area != OverviewArea.allCases.first { Divider().padding(.leading, 36) }
-                Group {
-                    if state == .done {
-                        Button {
-                            navigate(area.section)
-                        } label: {
-                            row(area, state: state)
-                        }
-                        .buttonStyle(ReviewRowStyle())
-                        .help(Text("Show \(Text(area.title))"))
-                        .accessibilityIdentifier("overview.area.\(area)")
-                    } else {
-                        row(area, state: state)
-                    }
+        let completed = OverviewArea.allCases.count { $0.state(in: environment) == .done }
+        VStack(alignment: .leading, spacing: layout.spacing) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text("Scan Areas").font(.title3.bold()).fixedSize()
+                Spacer(minLength: 0)
+                if completed > 0 {
+                    Text("\(completed) of \(OverviewArea.allCases.count) scanned")
+                        .monospacedDigit().foregroundStyle(.secondary)
+                } else {
+                    Text("Scans are read-only. Review results before removing anything.")
+                        .font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
                 }
-                .feedbackMotion(value: state)
+                actions()
             }
+            HStack(alignment: .top, spacing: 0) {
+                ForEach(OverviewArea.allCases) { area in
+                    let state = area.state(in: environment)
+                    if area != OverviewArea.allCases.first { Divider() }
+                    Group {
+                        if state == .done {
+                            Button {
+                                navigate(area.section)
+                            } label: {
+                                column(area, state: state)
+                            }
+                            .buttonStyle(ReviewRowStyle())
+                            .help(Text("Show \(Text(area.title))"))
+                            .accessibilityIdentifier("overview.area.\(area)")
+                        } else {
+                            column(area, state: state)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, 9)
+                    .feedbackMotion(value: state)
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, -9)
         }
     }
 
-    private func row(_ area: OverviewArea, state: OverviewArea.State) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: area.symbol)
-                .font(.system(size: 16, weight: .medium))
-                .symbolRenderingMode(.monochrome)
-                .foregroundStyle(Color.instrument)
-                .frame(width: 24)
-                .accessibilityHidden(true)
-            Text(area.title).fontWeight(.medium)
-            Spacer(minLength: 8)
-            headline(area)
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.trailing)
-            statusIcon(state).frame(width: 16)
-            Image(systemName: "chevron.forward")
-                .opacity(state == .done ? 1 : 0)
-                .font(.caption.bold()).foregroundStyle(.secondary)
-                .accessibilityHidden(true)
+    private func column(_ area: OverviewArea, state: OverviewArea.State) -> some View {
+        VStack(spacing: layout.compact ? 2 : 4) {
+            ZStack {
+                if state == .running {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: area.symbol)
+                        .font(.system(size: layout.compact ? 15 : 19, weight: .medium))
+                        .foregroundStyle(Color.instrument)
+                        .accessibilityHidden(true)
+                        .overlay(alignment: .bottomTrailing) {
+                            if state == .done {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .symbolRenderingMode(.palette)
+                                    .foregroundStyle(.white, .green)
+                                    .font(.system(size: 12, weight: .bold))
+                                    .offset(x: 7, y: 3)
+                                    .accessibilityLabel("Done")
+                            }
+                        }
+                }
+            }.frame(height: layout.compact ? 18 : 24)
+            HStack(spacing: 4) {
+                Text(area.title).font(.headline)
+                if state == .done {
+                    Image(systemName: "chevron.forward").font(.caption.bold()).foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
+            }
+            Group {
+                switch state {
+                case .notRun: description(area)
+                case .unavailable: Text("Looking for developer tools…")
+                case .running: Text("Scanning…")
+                case .done: doneHeadline(area)
+                }
+            }
+            .font(.callout).monospacedDigit().foregroundStyle(.secondary)
         }
-        .padding(.vertical, 8)
-        .frame(minHeight: 38)
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, layout.spacious ? 4 : 1)
         .contentShape(.rect)
+        .accessibilityElement(children: .combine)
     }
 
-    @ViewBuilder
-    private func statusIcon(_ state: OverviewArea.State) -> some View {
-        switch state {
-        case .running:
-            ProgressView().controlSize(.small)
-        case .done:
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(.green)
-                .accessibilityLabel(Text("Done"))
-        case .notRun, .unavailable:
-            Image(systemName: "circle.dashed")
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-        }
-    }
-
-    @ViewBuilder
-    private func headline(_ area: OverviewArea) -> some View {
-        switch area.state(in: environment) {
-        case .notRun:
-            Text("Not scanned yet")
-        case .unavailable:
-            Text("Looking for developer tools…")
-        case .running:
-            Text("Scanning…")
-        case .done:
-            doneHeadline(area)
+    private func description(_ area: OverviewArea) -> Text {
+        switch area {
+        case .cleanup: Text("Caches and logs")
+        case .developer: Text("Build files")
+        case .tools: Text("Tool storage")
+        case .startup: Text("Leftover agents")
+        case .security: Text("Mac protections")
         }
     }
 

@@ -2,57 +2,164 @@ import AppKit
 import ClenvraKit
 import SwiftUI
 
-/// Confirmation before moving items to the Trash, or deleting Trash items for good.
-struct ConfirmCleanupSheet: View {
+/// Common review and action area. Only the list scrolls, keeping actions in reach.
+struct DeleteReviewSheet<Rows: View, Options: View>: View {
+    let title: Text
     let count: Int
-    let bytes: Int64
-    /// The selection includes Trash items, which are deleted for good.
-    var includesPermanentRemoval = false
-    let confirm: () -> Void
-
+    var bytes: Int64? = nil
+    var identifier = "cleanup"
+    var allowsTrash = true
+    var allowsPermanent = true
+    var permanentTitle: LocalizedStringResource = "Delete Permanently"
+    var trashTitle: LocalizedStringResource = "Move to Trash"
+    var enabled = true
+    @ViewBuilder let rows: () -> Rows
+    @ViewBuilder let options: () -> Options
+    let confirm: (DeletionMode) -> Void
+    @State private var listHeight: CGFloat = 0
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Label {
-                Text(includesPermanentRemoval ? "Clean up \(count) items?" : "Move \(count) items to the Trash?")
-                    .font(.title3.bold())
-            } icon: {
-                Image(systemName: "trash")
-                    .foregroundStyle(.secondary)
-            }
-            Text("This frees about \(bytes.formatted(.byteCount(style: .file))).")
-            if includesPermanentRemoval {
-                Label {
-                    Text("Items already in the Trash are deleted permanently. This cannot be undone.")
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 5) {
+                    title.font(.title2.bold()).accessibilityAddTraits(.isHeader)
+                    HStack(spacing: 6) {
+                        Text("\(count) items selected")
+                        if let bytes {
+                            Text(verbatim: "·")
+                            SizeText(bytes: bytes)
+                        }
+                    }.foregroundStyle(.secondary).monospacedDigit()
                 }
-                .font(.callout.weight(.semibold))
-            }
-            Text("Every item is checked again just before it is moved. You can put items back from Activity.")
-                .foregroundStyle(.secondary)
-            HStack {
                 Spacer()
-                Button(role: .cancel) {
+                Button {
                     dismiss()
                 } label: {
-                    Text("Cancel")
+                    Label("Cancel", systemImage: "xmark.circle.fill")
+                        .labelStyle(.iconOnly).font(.title2).foregroundStyle(.secondary)
+                        .frame(width: 28, height: 28)
                 }
+                .buttonStyle(.plain)
                 .keyboardShortcut(.cancelAction)
-                Button(role: .destructive, action: confirm) {
-                    if includesPermanentRemoval {
-                        Text("Clean Up")
-                    } else {
-                        Text("Move to Trash")
+                .accessibilityIdentifier(identifier + ".cancel")
+            }
+
+            ScrollView {
+                VStack(spacing: 0) { rows() }
+                    .padding(.horizontal, 12).workspacePanel()
+                    .padding(.trailing, listHeight > 276 ? 12 : 0)
+                    .onGeometryChange(for: CGFloat.self) {
+                        $0.size.height
+                    } action: {
+                        listHeight = $0
+                    }
+            }.workspaceScrolling().frame(height: min(listHeight, 276))
+                .scrollBounceBehavior(.basedOnSize)
+
+            options()
+
+            HStack(spacing: 12) {
+                if allowsPermanent {
+                    Button(role: .destructive) {
+                        confirm(.irreversible)
+                    } label: {
+                        Label {
+                            Text(permanentTitle)
+                        } icon: {
+                            Image(systemName: "trash.slash")
+                        }
+                        .frame(maxWidth: .infinity)
+                    }.tint(.red).accessibilityIdentifier(identifier + ".delete")
+                }
+                if allowsTrash {
+                    Button {
+                        confirm(.moveToTrash)
+                    } label: {
+                        Label {
+                            Text(trashTitle)
+                        } icon: {
+                            Image(systemName: "trash")
+                        }.frame(maxWidth: .infinity)
+                    }.tint(.blue).accessibilityIdentifier(identifier + ".trash")
+                }
+            }
+            .disabled(!enabled || count == 0)
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .fontWeight(.medium)
+        }
+        .padding(22).frame(width: 560)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier(identifier + ".confirm")
+    }
+}
+
+struct DeleteReviewRow<Icon: View, Details: View>: View {
+    let title: Text
+    var count: Int? = nil
+    var bytes: Int64? = nil
+    var identifier = "cleanup.review"
+    @ViewBuilder let icon: () -> Icon
+    @ViewBuilder let details: () -> Details
+    @State private var open = false
+
+    var body: some View {
+        Button {
+            open.toggle()
+        } label: {
+            HStack(spacing: 10) {
+                icon().frame(width: 28, height: 28).accessibilityHidden(true)
+                title.font(.headline).lineLimit(1).truncationMode(.middle)
+                Spacer()
+                if let count { Text("\(count) items").foregroundStyle(.secondary).fixedSize() }
+                if let bytes { SizeText(bytes: bytes).frame(minWidth: 72, alignment: .trailing).fixedSize() }
+                Image(systemName: open ? "chevron.up" : "chevron.down")
+                    .font(.caption.bold()).foregroundStyle(.secondary)
+            }.frame(minHeight: 44).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityIdentifier(identifier)
+        if open {
+            VStack(alignment: .leading, spacing: 8) {
+                Divider()
+                details()
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 12)
+        }
+    }
+}
+
+struct ConfirmCleanupSheet: View {
+    let paths: Set<String>
+    let bytes: Int64
+    var symbol = "folder.fill"
+    var title = Text("Delete selected items?")
+    let confirm: (DeletionMode) -> Void
+
+    var body: some View {
+        let groups = Dictionary(grouping: paths.sorted()) { ($0 as NSString).deletingLastPathComponent }
+        let folders = groups.keys.sorted()
+        DeleteReviewSheet(
+            title: title, count: paths.count, bytes: bytes
+        ) {
+            ForEach(folders, id: \.self) { folder in
+                let files = groups[folder] ?? []
+                if folder != folders.first { Divider() }
+                DeleteReviewRow(
+                    title: Text(
+                        verbatim: files.count == 1
+                            ? (files[0] as NSString).lastPathComponent : (folder as NSString).lastPathComponent),
+                    count: files.count > 1 ? files.count : nil
+                ) {
+                    PopoverRow.icon(symbol)
+                } details: {
+                    LazyVStack(alignment: .leading, spacing: 6) {
+                        ForEach(files, id: \.self) { PathText(path: $0).font(.callout).foregroundStyle(.secondary) }
                     }
                 }
-                .keyboardShortcut(.defaultAction)
             }
+        } options: {
+        } confirm: {
+            confirm($0)
         }
-        .padding(24)
-        .frame(width: 440)
     }
 }
 
@@ -66,15 +173,18 @@ struct CleanupResultSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if isPreview {
-                Text("Preview: \(summary.wouldRemoveCount) items can be moved to the Trash")
+                Text("Preview: \(summary.wouldRemoveCount) items can be removed")
                     .font(.title3.bold())
                 Text("Nothing was changed.")
                     .foregroundStyle(.secondary)
             } else {
-                Text("Moved \(summary.movedToTrashCount) items to the Trash")
-                    .font(.title3.bold())
+                if summary.movedToTrashCount > 0 {
+                    Text("Moved \(summary.movedToTrashCount) items to the Trash").font(.title3.bold())
+                } else if summary.removedPermanentlyCount == 0 {
+                    Text("Nothing was changed.").font(.title3.bold())
+                }
                 if summary.removedPermanentlyCount > 0 {
-                    Text("Deleted \(summary.removedPermanentlyCount) items from the Trash permanently.")
+                    Text("\(summary.removedPermanentlyCount) permanently deleted").font(.headline)
                 }
                 if summary.movedToTrashCount > 0 {
                     // Items in the Trash still use the disk until the Trash is emptied (field issue F2).
@@ -96,8 +206,8 @@ struct CleanupResultSheet: View {
                         Text(problem.reason.explanation)
                         PathText(path: problem.path)
                     }
-                }
-                .frame(minHeight: 120, maxHeight: 260)
+                }.workspaceScrolling(.native)
+                    .frame(minHeight: 120, maxHeight: 260)
             }
 
             HStack {

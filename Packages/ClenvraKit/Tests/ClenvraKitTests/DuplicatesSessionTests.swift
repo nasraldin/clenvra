@@ -248,6 +248,20 @@ struct DuplicatesSessionTests {
         #expect(session.marked == before)
     }
 
+    @Test("bulk selection respects filtered paths and always leaves a copy in each group")
+    func selectShownCopies() async {
+        let session = await scanned()
+        session.unmarkAll()
+        let report = path("Documents/report.pdf")
+        session.markCopies(in: [report, path("unknown")])
+        #expect(session.marked == [report])
+        session.markCopies(in: Set(session.groups.flatMap(\.files).map(\.path)))
+        #expect(session.marked.contains(report))
+        for group in session.groups {
+            #expect(group.files.filter { !session.isMarked($0.path) }.count == 1)
+        }
+    }
+
     @Test("every sequence of mark, unmark and keep calls on a group leaves a copy kept")
     func exhaustiveToggleSequences() async {
         let session = await scanned()
@@ -452,14 +466,14 @@ struct DuplicatesSessionTests {
 
     // MARK: - Moving to the Trash
 
-    @Test("moving to the Trash removes the marked copies, keeps the kept ones and drops resolved groups")
-    func moveToTrash() async throws {
+    @Test("moveToTrash honors both removal modes", arguments: [false, true])
+    func moveToTrash(permanent: Bool) async throws {
         let session = await scanned()
         let expectedBytes = session.markedBytes
 
-        let summary = await session.moveMarkedToTrash()
+        let summary = await session.moveMarkedToTrash(mode: permanent ? .irreversible : .moveToTrash)
 
-        #expect(summary.movedToTrashCount == 3)
+        #expect((permanent ? summary.removedPermanentlyCount : summary.movedToTrashCount) == 3)
         #expect(summary.freedBytes == expectedBytes)
         #expect(summary.problems.isEmpty)
         #expect(exists("Documents/report.pdf"))
@@ -467,7 +481,7 @@ struct DuplicatesSessionTests {
         #expect(!exists("Downloads/report.pdf"))
         #expect(!exists("Desktop/report copy.pdf"))
         #expect(!exists("Documents/photo.jpg"))
-        #expect(try FileManager.default.contentsOfDirectory(atPath: path(".Trash")).count == 3)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: path(".Trash")).count == (permanent ? 0 : 3))
         #expect(session.groups.isEmpty)
         #expect(session.marked.isEmpty)
         #expect(session.phase == .ready)

@@ -11,10 +11,12 @@ final class SearchRouter {
     private(set) var generation = 0
     /// The page the last result opens; the window selects it.
     private(set) var requestedSection: AppSection?
+    private(set) var hasQuery = false
 
     func open(_ section: AppSection, query: String?) {
         handoff.open(destination: section.rawValue, query: query)
         requestedSection = section
+        hasQuery = query != nil
         generation += 1
     }
 
@@ -44,12 +46,11 @@ private struct PageSearch: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            // The page applies this before its own `.toolbar`: SwiftUI lists an outer view's items first, so the
-            // search icon ends up last, at the right end, on every page.
             .toolbar {
                 ToolbarItem(placement: .primaryAction) {
                     ToolbarSearch(text: $text, prompt: prompt)
-                }
+                        .padding(.leading, 8)
+                }.sharedBackgroundVisibility(.hidden)
             }
             .onAppear(perform: takeQuery)
             .onChange(of: router?.generation) { takeQuery() }
@@ -68,23 +69,21 @@ private struct PageSearch: ViewModifier {
 private struct ToolbarSearch: View {
     @Binding var text: String
     let prompt: LocalizedStringResource
+    @Environment(\.headerWidth) private var headerWidth
     @State private var isOpen = false
 
     var body: some View {
         Group {
             if isOpen || !text.isEmpty {
                 SearchField(text: $text, prompt: String(localized: prompt)) { isOpen = false }
-                    .frame(width: 220)
+                    .frame(width: min(220, max(128, headerWidth - 660)))
             } else {
                 Button {
                     isOpen = true
                 } label: {
-                    Label {
-                        Text("Search")
-                    } icon: {
-                        Image(systemName: "magnifyingglass")
-                    }
+                    ToolbarLabel(title: "Search", symbol: "magnifyingglass")
                 }
+                .buttonStyle(.plain)
                 .help(Text("Search (⌘F)"))
             }
         }

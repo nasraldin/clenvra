@@ -5,6 +5,7 @@ import UniformTypeIdentifiers
 
 /// History of everything Clenvra did, with Put Back for items that are still in the Trash.
 struct ActivityView: View {
+    @Environment(OperationFeedback.self) private var feedback
     @Bindable var session: ActivitySession
 
     @State private var didLoad = false
@@ -12,9 +13,6 @@ struct ActivityView: View {
     @State private var showsInspector = false
     /// Runs the person opened, remembered across launches; history starts closed.
     private let expansion = ExpandedGroups("activity", opensByDefault: false)
-    @State private var restoreFailure: RestoreReason?
-    @State private var reenableFailure: LaunchAgentReenabler.Outcome?
-    @State private var exportFailed = false
 
     var body: some View {
         content
@@ -25,40 +23,12 @@ struct ActivityView: View {
                     historyWarning.padding()
                 }
             }
-            .toolbar { toolbar }
+            .workspaceToolbar { toolbar }
             // Resize the table once while the inspector slides in. Intermediate widths can leave
             // AppKit with a fractional column overflow after the animation finishes.
             .animation(nil, value: showsInspector)
-            .detailsPanel(isPresented: $showsInspector, width: 290) {
+            .detailsPanel(isPresented: $showsInspector) {
                 inspector
-            }
-            .alert(
-                "Could Not Put Back",
-                isPresented: Binding(
-                    get: { restoreFailure != nil },
-                    set: { if !$0 { restoreFailure = nil } }
-                )
-            ) {
-            } message: {
-                if let failure = restoreFailure {
-                    Text(failureMessage(failure))
-                }
-            }
-            .alert("Could Not Export", isPresented: $exportFailed) {
-            } message: {
-                Text("The file could not be written.")
-            }
-            .alert(
-                "Could Not Enable",
-                isPresented: Binding(
-                    get: { reenableFailure != nil },
-                    set: { if !$0 { reenableFailure = nil } }
-                )
-            ) {
-            } message: {
-                if let outcome = reenableFailure {
-                    Text(reenableMessage(outcome))
-                }
             }
             .task { await loadIfNeeded() }
     }
@@ -78,7 +48,7 @@ struct ActivityView: View {
                         Label {
                             Text("No Results")
                         } icon: {
-                            Image(systemName: "magnifyingglass")
+                            EmptyPageIcon("magnifyingglass")
                         }
                     } description: {
                         Text("Try a different path or another section.")
@@ -97,7 +67,7 @@ struct ActivityView: View {
             Label {
                 Text("No Activity Yet")
             } icon: {
-                Image(systemName: "clock.arrow.circlepath")
+                EmptyPageIcon("clock.arrow.circlepath")
             }
         } description: {
             Text("Cleanup and other actions Clenvra performs will appear here.")
@@ -106,16 +76,24 @@ struct ActivityView: View {
     }
 
     private var list: some View {
-        Table(of: ActivityRow.self, selection: $highlighted) {
+        let data = WorkspaceRows(
+            session.visibleOperations, header: { ActivityRow(operation: $0) }, expanded: { expandedBinding($0.id) },
+            children: { operation in operation.items.map { ActivityRow(item: $0, operationID: operation.id) } })
+        return WorkspaceTable(data, selection: $highlighted) {
             TableColumn(Text("Name")) { row in
-                if let item = row.item {
-                    FileNameCell(name: (item.path as NSString).lastPathComponent, path: item.path)
-                } else if let operation = row.operation {
-                    OperationHeader(operation: operation)
+                TableNameCell(
+                    name: Text(verbatim: row.operation?.date.formatted() ?? ""), expanded: data.expansion[row.id],
+                    check: { EmptyView() }
+                ) {
+                    if let item = row.item {
+                        FileNameCell(name: (item.path as NSString).lastPathComponent, path: item.path)
+                    } else if let operation = row.operation {
+                        OperationHeader(operation: operation)
+                    }
                 }
             }
             // One flexible column absorbs all remaining space without accumulating rounding across columns.
-            .width(min: 172, ideal: 380)
+            .width(min: 136, ideal: 136)
 
             TableColumn(Text("Result")) { row in
                 if let item = row.item {
@@ -135,14 +113,6 @@ struct ActivityView: View {
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .width(84)
-        } rows: {
-            ForEach(session.visibleOperations) { operation in
-                DisclosureTableRow(ActivityRow(operation: operation), isExpanded: expandedBinding(operation.id)) {
-                    ForEach(operation.items.map { ActivityRow(item: $0, operationID: operation.id) }) { row in
-                        TableRow(row)
-                    }
-                }
-            }
         }
         .contextMenu(forSelectionType: ActivityRow.ID.self) { ids in
             let rows = selectedRows(ids)
@@ -243,7 +213,7 @@ struct ActivityView: View {
                     }
                 }
             }
-            .formStyle(.grouped)
+            .formStyle(.grouped).workspaceScrolling(.native)
             .accessibilityIdentifier("page.inspector")
         } else if rows.count > 1 {
             SelectionTotalsInspector(count: rows.count, bytes: rows.reduce(0) { $0 + $1.bytes })
@@ -274,7 +244,9 @@ struct ActivityView: View {
     private func restore(_ item: ActivitySession.Item, _ operationID: UUID) {
         Task {
             if let failure = await session.restore(itemPath: item.path, operationID: operationID) {
-                restoreFailure = failure
+                feedback.show(.failure, "Could Not Put Back", String(localized: failureMessage(failure)))
+            } else {
+                feedback.show(.success, "Restored", (item.path as NSString).lastPathComponent)
             }
         }
     }
@@ -283,8 +255,9 @@ struct ActivityView: View {
         Task {
             let outcome = await session.reenable(itemPath: item.path, operationID: operationID)
             switch outcome {
-            case .enabled, .alreadyEnabled: break
-            default: reenableFailure = outcome
+            case .enabled, .alreadyEnabled:
+                feedback.show(.success, "Enabled", (item.path as NSString).lastPathComponent)
+            default: feedback.show(.failure, "Could Not Enable", String(localized: reenableMessage(outcome)))
             }
         }
     }
@@ -294,7 +267,7 @@ struct ActivityView: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        ToolbarItemGroup {
+        WorkspaceToolbarGroup {
             Menu {
                 Picker("Filter by Section", selection: $session.sectionFilter) {
                     Text("All Sections").tag(nil as ActivityRecord.Section?)
@@ -342,6 +315,9 @@ struct ActivityView: View {
             .accessibilityIdentifier("activity.export")
             .disabled(didLoad && session.visibleOperations.isEmpty)
         }
+        WorkspaceToolbarItem {
+            InspectorToggle(isPresented: $showsInspector)
+        }
     }
 
     private func loadIfNeeded() async {
@@ -377,8 +353,9 @@ struct ActivityView: View {
         do {
             let text = markdown ? session.exportMarkdown() : session.exportCSV()
             try Data(text.utf8).write(to: url, options: .atomic)
+            feedback.show(.success, "Export complete", url.lastPathComponent)
         } catch {
-            exportFailed = true
+            feedback.show(.failure, "Could Not Export", String(localized: "The file could not be written."))
         }
     }
 }

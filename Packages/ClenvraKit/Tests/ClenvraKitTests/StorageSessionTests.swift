@@ -503,17 +503,17 @@ struct StorageSessionTests {
         #expect(session.volumes.map(\.name) == ["After"])
     }
 
-    @Test("moving browser items to the Trash rescans and updates the totals")
-    func deleteFromBrowser() async throws {
+    @Test("deleteFromBrowser honors both removal modes", arguments: [false, true])
+    func deleteFromBrowser(permanent: Bool) async throws {
         let session = session()
         await session.scan()
         await session.open(path("Projects"))
         let before = try #require(session.snapshot?.aggregate(at: path("Projects"))?.fileCount)
         session.setSelection([path("Projects/notes.txt"), path("Projects/small")])
 
-        let summary = await session.moveSelectionToTrash()
+        let summary = await session.moveSelectionToTrash(mode: permanent ? .irreversible : .moveToTrash)
 
-        #expect(summary.movedToTrashCount == 2)
+        #expect((permanent ? summary.removedPermanentlyCount : summary.movedToTrashCount) == 2)
         #expect(summary.problems.isEmpty)
         #expect(summary.freedBytes > 0)
         #expect(session.lastSummary == summary)

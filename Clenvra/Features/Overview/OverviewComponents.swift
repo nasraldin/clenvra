@@ -30,43 +30,45 @@ struct OverviewRecommendationRow: View {
         Button {
             navigate(destination)
         } label: {
-            HStack(spacing: 12) {
-                Image(systemName: tool?.category.symbol ?? destination.symbol)
-                    .symbolRenderingMode(.monochrome)
-                    .font(.system(size: 16, weight: .medium))
-                    .foregroundStyle(Color.instrument)
-                    .frame(width: 24)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    title.font(.body.weight(.medium))
+            HStack(spacing: PopoverRow.gap) {
+                PopoverRow.icon(tool?.category.symbol ?? destination.symbol)
+                VStack(alignment: .leading, spacing: 3) {
+                    title.font(.headline).foregroundStyle(.primary)
                     if let explanation {
                         explanation
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                Spacer(minLength: 8)
-                if let tool {
-                    HStack(spacing: 8) {
-                        if tool.olderRuntime { Text("Older") }
-                        if let date = tool.lastUsed {
-                            Text("Last used \(date, format: .relative(presentation: .numeric))")
+                    } else if let tool {
+                        HStack(spacing: 8) {
+                            Text(
+                                tool.category == .simulators
+                                    ? LocalizedStringResource("Simulators") : tool.category.title)
+                            if tool.olderRuntime || tool.lastUsed != nil {
+                                Divider().frame(height: 12)
+                            }
+                            if tool.olderRuntime { Text("Older") }
+                            if let date = tool.lastUsed {
+                                Text("Last used \(date, format: .relative(presentation: .numeric))")
+                            }
                         }
+                    } else {
+                        Text(destination.title)
                     }
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize()
                 }
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
                 if let bytes = recommendation.bytes {
-                    SizeText(bytes: bytes).font(.headline).fixedSize().frame(minWidth: 90, alignment: .trailing)
+                    SizeText(bytes: bytes).font(.headline).fixedSize().frame(minWidth: 78, alignment: .trailing)
                 }
                 Image(systemName: "chevron.forward")
                     .font(.caption.bold()).foregroundStyle(.secondary)
+                    .frame(width: 10)
                     .accessibilityHidden(true)
             }
-            .padding(.vertical, 8)
-            .frame(minHeight: 38)
+            .padding(.vertical, 6)
+            .frame(minHeight: PopoverRow.height)
             .contentShape(.rect)
         }
         .buttonStyle(ReviewRowStyle())
@@ -111,61 +113,6 @@ struct OverviewRecommendationRow: View {
             Text("\(count) startup items belong to apps that were removed.")
         case .securityAttention(let count):
             Text("\(count) security settings are off or need review.")
-        }
-    }
-}
-
-/// Memory pressure, startup-disk free share and battery condition on one line, with a way into System.
-struct OverviewHealthLine: View {
-    let health: SystemHealth?
-    let startupVolume: Volume?
-    let navigate: (AppSection) -> Void
-
-    var body: some View {
-        HStack(spacing: 18) {
-            if let health {
-                Label {
-                    Text("Memory pressure: \(Text(pressureTitle(health.memoryPressure)))")
-                } icon: {
-                    Image(systemName: "memorychip")
-                }
-            }
-            if let startupVolume {
-                Label {
-                    Text(
-                        "\(startupVolume.actualFreeRatio.formatted(.percent.precision(.fractionLength(0)))) of disk free"
-                    )
-                } icon: {
-                    Image(systemName: "internaldrive")
-                }
-            }
-            if let condition = health?.battery?.condition, health?.battery?.isPresent == true {
-                Label {
-                    Text("Battery: \(condition)")
-                } icon: {
-                    Image(systemName: "battery.75percent")
-                }
-            }
-            Spacer()
-            Button {
-                navigate(.system)
-            } label: {
-                Text("Show in \(Text(AppSection.system.title))")
-            }
-            .buttonStyle(.link)
-            .accessibilityIdentifier("overview.health.system")
-        }
-        .font(.callout)
-        .foregroundStyle(.secondary)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("overview.health")
-    }
-
-    private func pressureTitle(_ level: MemoryPressureLevel) -> LocalizedStringResource {
-        switch level {
-        case .normal: "Normal"
-        case .warning: "Warning"
-        case .critical: "Critical"
         }
     }
 }

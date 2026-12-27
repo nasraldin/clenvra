@@ -44,15 +44,67 @@ struct DeveloperInventoryTests {
             home + "/limactl", ["list", "--json"],
             stdout:
                 #"{"name":"dev","dir":"\#(home)/.lima/dev","status":"Running"}"#)
+        let (progress, updates) = AsyncStream<Double>.makeStream()
         let rows = await VirtualMachineInventory.scan(
             home: home + "/", locator: ToolLocator(searchPath: [home]),
-            runner: runner, additionalRoots: [home + "/Documents"])
+            runner: runner, additionalRoots: [home + "/Documents"]
+        ) { updates.yield($0) }
+        updates.finish()
+        var fractions = [Double]()
+        for await fraction in progress { fractions.append(fraction) }
+        #expect(fractions.first == 0)
+        #expect(fractions.last == 1)
+        #expect(fractions.contains { $0 > 0 && $0 < 1 })
+        #expect(fractions == fractions.sorted())
         #expect(rows.count == 7)
         #expect(rows.compactMap(\.removalCommand) == ["tart delete ci"])
         #expect(rows.first { $0.name == "ci" }?.lastUsed != nil)
         #expect(rows.first { $0.name == "dev" }?.state == .running)
         #expect(rows.first { $0.name == "broken" }?.incomplete == true)
         #expect(runner.commands.allSatisfy { $0.arguments.first == "list" })
+
+        let log = ActivityLog(directory: root.url.appending(path: "activity"))
+        let locator = ToolLocator(searchPath: [home])
+        func remove(_ vm: VirtualMachine) async -> Bool {
+            await VirtualMachineInventory.remove(vm, home: home, locator: locator, runner: runner, log: log)
+        }
+        func stop(_ vm: VirtualMachine) async -> Bool {
+            await VirtualMachineInventory.stop(vm, home: home, locator: locator, runner: runner)
+        }
+        let running = try #require(rows.first { $0.name == "dev" })
+        runner.stub(home + "/limactl", ["stop", "dev"])
+        #expect(await stop(running))
+        let ci = try #require(rows.first { $0.name == "ci" })
+        #expect(await stop(ci) == false)
+        for vm in rows where vm.removalCommand == nil {
+            #expect(await remove(vm) == false)
+        }
+        runner.stub(home + "/tart", ["delete", "ci"])
+        #expect(await remove(ci))
+        runner.stub(
+            home + "/tart", ["list", "--format", "json"],
+            stdout: #"[{"Name":"ci","Source":"local","State":"running"}]"#)
+        #expect(await remove(ci) == false)
+        runner.stub(
+            home + "/limactl", ["list", "--json"],
+            stdout: #"{"name":"dev","dir":"\#(home)/.lima/dev","status":"Stopped"}"#)
+        let refreshed = await VirtualMachineInventory.scan(home: home, locator: locator, runner: runner)
+        #expect(await stop(running) == false)
+        let activeTart = try #require(refreshed.first { $0.name == "ci" })
+        runner.stub(home + "/tart", ["stop", "ci", "--timeout", "300"])
+        #expect(await stop(activeTart))
+        #expect(runner.commands.filter { $0.arguments.first == "stop" }.count == 2)
+        let dev = try #require(refreshed.first { $0.name == "dev" })
+        runner.stub(home + "/limactl", ["delete", "dev"])
+        #expect(await remove(dev))
+        try files.moveItem(atPath: dev.path, toPath: dev.path + "-old")
+        try files.createDirectory(atPath: dev.path, withIntermediateDirectories: true)
+        try Data().write(to: URL(filePath: dev.path + "/lima.yaml"))
+        #expect(await remove(dev) == false)
+        #expect(
+            runner.commands.filter { $0.arguments.first == "delete" }.map(\.arguments) == [
+                ["delete", "ci"], ["delete", "dev"],
+            ])
     }
 
     @Test func temporaryCachesRespectAgeAndScope() async throws {

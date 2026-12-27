@@ -245,17 +245,17 @@ public final class SimilarPhotosSession {
 
     /// The suggestion, also applied after every scan: in every group, marks every image except its keeper (the one
     /// the person chose, else the suggested one), and marks every blurry or dark photo that is not a keeper.
-    public func selectSuggested() {
+    public func selectSuggested(matching paths: Set<String>? = nil) {
         guard phase == .ready else { return }
         var keepers = Set<String>()
         for group in groups {
             let keeper = keeper(of: group)
             keepers.insert(keeper)
-            for photo in group.photos {
+            for photo in group.photos where paths?.contains(photo.path) ?? true {
                 if photo.path == keeper { marked.remove(photo.path) } else { marked.insert(photo.path) }
             }
         }
-        for photo in lowQualityPhotos where !keepers.contains(photo.path) {
+        for photo in lowQualityPhotos where !keepers.contains(photo.path) && (paths?.contains(photo.path) ?? true) {
             marked.insert(photo.path)
         }
     }
@@ -330,7 +330,7 @@ public final class SimilarPhotosSession {
 
     /// Moves the marked images to the Trash, then drops them (and groups left with one image) from the results.
     @discardableResult
-    public func moveMarkedToTrash() async -> CleanupSummary {
+    public func moveMarkedToTrash(mode: DeletionMode = .moveToTrash) async -> CleanupSummary {
         guard phase == .ready else { return CleanupSummary() }
         let plan = deletionPlan()
         phase = .removing
@@ -350,11 +350,13 @@ public final class SimilarPhotosSession {
             }
         }
 
-        let results = await deleter.run(items, mode: .moveToTrash)
+        let results = await deleter.run(items, mode: mode)
         summary.add(results)
         // Images that are no longer where they were (moved, or already gone) leave their groups.
         let gone = Set(
-            results.filter { $0.outcome.isMovedToTrash || $0.outcome == .skipped(.notFound) }.map(\.item.path))
+            results.filter {
+                $0.outcome.isMovedToTrash || $0.outcome == .removedPermanently || $0.outcome == .skipped(.notFound)
+            }.map(\.item.path))
 
         // Chosen keepers are kept by group id (`chosenKeepers`), so they survive the groups being rebuilt.
         groups = groups.compactMap { group in

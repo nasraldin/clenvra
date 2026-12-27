@@ -19,7 +19,7 @@ struct ReviewInspector: View {
                     Label {
                         Text("No Selection")
                     } icon: {
-                        Image(systemName: "sidebar.trailing")
+                        EmptyPageIcon("sidebar.trailing")
                     }
                 } description: {
                     Text("Select an item to see where it is and what removing it frees.")
@@ -31,21 +31,10 @@ struct ReviewInspector: View {
 
     private func single(_ candidate: CleanupCandidate) -> some View {
         Form {
-            Section {
-                VStack(alignment: .center, spacing: 8) {
-                    Image(nsImage: IconCache.shared.icon(forFile: candidate.path))
-                        .resizable()
-                        .frame(width: 64, height: 64)
-                        .accessibilityHidden(true)
-                    Text(verbatim: candidate.name)
-                        .font(.headline)
-                        .multilineTextAlignment(.center)
-                        .textSelection(.enabled)
-                    StatusBadge(
-                        candidate: candidate,
-                        needsHelper: session.requiresHelper(candidate) && !session.helperAvailable)
-                }
-                .frame(maxWidth: .infinity)
+            InspectorHeader(name: candidate.name, icon: IconCache.shared.icon(forFile: candidate.path)) {
+                StatusBadge(
+                    candidate: candidate,
+                    needsHelper: session.requiresHelper(candidate) && !session.helperAvailable)
             }
 
             Section {
@@ -100,7 +89,7 @@ struct ReviewInspector: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.grouped).workspaceScrolling(.native)
     }
 
     private var multiple: some View {
@@ -124,7 +113,7 @@ struct ReviewInspector: View {
                 }
             }
         }
-        .formStyle(.grouped)
+        .formStyle(.grouped).workspaceScrolling(.native)
     }
 
     /// The display name of an installed app, from its bundle identifier.
