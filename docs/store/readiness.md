@@ -1,6 +1,12 @@
-# Clenvra 1.2 verification
+# Clenvra 1.2.1 verification
 
-The direct download is Clenvra-1.2.dmg (build 12, arm64, minimum macOS 26). Developer ID signature checks passed for the app and helper. Apple accepted the DMG under submission f116edb4-1735-4372-9f38-472d55c1d9de. Stapler validation and Gatekeeper assessment passed.
+[Clenvra-1.2.1.dmg](https://github.com/nasraldin/clenvra/releases/download/v1.2.1/Clenvra-1.2.1.dmg) is build 13 from commit `6718167` for Apple silicon and macOS 26 or later. Developer ID signature checks passed for the app and helper. Apple accepted submission `40612411-8b5f-406c-92d1-bd6e49907ec3`. Stapler validation and Gatekeeper assessment passed.
+
+The stapled DMG has SHA-256 `17812188fb66e26fac755b2484843b8ac93b39c21e0b26f337290feadc5ac07c`. See [SHA256SUMS](https://github.com/nasraldin/clenvra/releases/download/v1.2.1/SHA256SUMS) and the [test scope](../STATUS.md#verification).
+
+## Historical 1.2 verification
+
+The 1.2 download was Clenvra-1.2.dmg (build 12, arm64, minimum macOS 26). Developer ID signature checks passed for the app and helper. Apple accepted the DMG under submission f116edb4-1735-4372-9f38-472d55c1d9de. Stapler validation and Gatekeeper assessment passed.
 
 SHA-256 after stapling is 04cd2a697f3dcbc2938790a7399d8cc3b1b0243ef3cc9a9e88e1e1dd724356ea.
 

@@ -2,13 +2,13 @@
 
 Find what’s taking up space, compare files and review each cleanup before it runs. Clenvra is a native, open-source Mac utility for Apple silicon, available in English and Arabic.
 
-**[Download Clenvra 1.2](https://github.com/nasraldin/clenvra/releases/download/v1.2/Clenvra-1.2.dmg)** · [Website](https://nasraldin.github.io/clenvra/) · [User guide](docs/guide.md) · [Release notes](docs/releases/v1.2.md)
+**[Download Clenvra 1.2.1](https://github.com/nasraldin/clenvra/releases/download/v1.2.1/Clenvra-1.2.1.dmg)** · [Website](https://nasraldin.github.io/clenvra/) · [User guide](docs/guide.md) · [Release notes](docs/releases/v1.2.1.md)
 
 ![Clenvra Overview in dark mode showing disk usage, memory, network, battery, CPU, GPU and power readings](site/overview.webp)
 
 ## Get started
 
-Requires **macOS 26 or later** on Apple silicon. Open the [signed and notarized DMG](https://github.com/nasraldin/clenvra/releases/tag/v1.2), drag Clenvra into Applications and launch it there. To verify the download, save [SHA256SUMS](https://github.com/nasraldin/clenvra/releases/download/v1.2/SHA256SUMS) beside the DMG and run `shasum -a 256 -c SHA256SUMS` in that folder.
+Requires **macOS 26 or later** on Apple silicon. Open the [signed and notarized DMG](https://github.com/nasraldin/clenvra/releases/download/v1.2.1/Clenvra-1.2.1.dmg), drag Clenvra into Applications and launch it there. To verify the download, save [SHA256SUMS](https://github.com/nasraldin/clenvra/releases/download/v1.2.1/SHA256SUMS) beside the DMG and run `shasum -a 256 -c SHA256SUMS` in that folder.
 
 Choose **Scan Everything** for five read-only checks or open a specific tool. Inspect the results and check the selection before confirming an action.
 

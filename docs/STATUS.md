@@ -1,4 +1,4 @@
-# Clenvra 1.2.1 development
+# Clenvra 1.2.1
 
 The direct edition targets Apple silicon and macOS 26+. Version 1.2.1 is build 13. The separate sandboxed Clenvra Space app has its own version and release process.
 

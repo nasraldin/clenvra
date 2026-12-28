@@ -2,7 +2,7 @@
 
 ## Using the app
 
-[User guide](guide.md) · [Version 1.2 release notes](releases/v1.2.md) · [English screenshots](store/screenshots/en) · [لقطات الشاشة بالعربية](store/screenshots/ar)
+[User guide](guide.md) · [Version 1.2.1 release notes](releases/v1.2.1.md) · [English screenshots](store/screenshots/en) · [لقطات الشاشة بالعربية](store/screenshots/ar)
 
 ## Development and distribution
 

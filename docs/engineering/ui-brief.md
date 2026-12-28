@@ -1,6 +1,6 @@
 # Brief for agents building UI features
 
-> Historical planning record. See the [1.2 user guide](../guide.md) and [release notes](../releases/v1.2.md) for shipped behavior.
+> Historical planning record. See the [1.2.1 user guide](../guide.md) and [release notes](../releases/v1.2.1.md) for shipped behavior.
 
 Read `docs/engineering/agent-brief.md` first; every rule there applies. This adds the UI conventions.
 

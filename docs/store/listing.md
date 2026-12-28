@@ -1,6 +1,6 @@
-# Clenvra 1.2 for Mac
+# Clenvra 1.2.1 for Mac
 
-[Download](https://github.com/nasraldin/clenvra/releases/tag/v1.2) · [Release notes](../releases/v1.2.md) · [English screenshots](screenshots/en) · [العربية](screenshots/ar)
+[Download](https://github.com/nasraldin/clenvra/releases/download/v1.2.1/Clenvra-1.2.1.dmg) · [Release notes](../releases/v1.2.1.md) · [English screenshots](screenshots/en) · [العربية](screenshots/ar)
 
 ## English
 
@@ -8,7 +8,7 @@ Explore folders with Space Map, compare duplicates and similar photos, review br
 
 Scans run locally. Review the selection before confirming. Eligible files can be restored from the Trash through Activity. Permanent deletion, clearing recent lists and tool-managed removals cannot be undone there. Optional update checks contact external services.
 
-Version 1.2 introduces grouped tools, a new Overview, individual browser reviews, physical drive reports and controls for supported virtual machines.
+Version 1.2.1 asks before quitting apps during cleanup, detects drive changes and improves keyboard and VoiceOver support.
 
 ## العربية
 
@@ -16,7 +16,7 @@ Version 1.2 introduces grouped tools, a new Overview, individual browser reviews
 
 يجري الفحص محليًا. حدّد العناصر وراجع التأكيد قبل الحذف. يمكنك استعادة الملفات المؤهلة من سلة المهملات عبر سجل النشاط. لا يمكن من خلاله التراجع عن الحذف النهائي أو مسح القوائم الأخيرة أو الإزالة بأوامر الأدوات. يتصل البحث الاختياري عن التحديثات بخدمات خارجية.
 
-يضيف الإصدار 1.2 مجموعات الأدوات والنظرة العامة الجديدة ومراجعة بيانات كل متصفح وتقارير الأقراص والتحكم في الأجهزة الافتراضية المدعومة.
+يطلب الإصدار 1.2.1 إذنك قبل إنهاء التطبيقات أثناء التنظيف، ويرصد تغيّرات الأقراص المتصلة، ويحسّن دعم لوحة المفاتيح وVoiceOver.
 
 ## Distribution
 

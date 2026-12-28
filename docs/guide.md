@@ -1,6 +1,6 @@
-# Using Clenvra 1.2
+# Using Clenvra 1.2.1
 
-[Download for Apple silicon](https://github.com/nasraldin/clenvra/releases/tag/v1.2) · [Interactive tour](https://nasraldin.github.io/clenvra/) · [Release notes](releases/v1.2.md)
+[Download for Apple silicon](https://github.com/nasraldin/clenvra/releases/download/v1.2.1/Clenvra-1.2.1.dmg) · [Interactive tour](https://nasraldin.github.io/clenvra/) · [Release notes](releases/v1.2.1.md)
 
 ## First launch
 
@@ -12,7 +12,7 @@ Overview shows hardware and live system readings. A missing reading means the sy
 
 Open **System Junk** to review caches, logs, installers and backups. Expand groups and inspect the selected paths. Use the footer selection menu to start over. A skipped item may be in use or inaccessible.
 
-For **Browser Cleanup**, choose Scan Browsers, expand a browser and review each profile. Quit the browser before removal. Clearing cookies can sign you out. Removing sessions can discard tabs. Read warnings about shared history and bookmark databases before continuing.
+For **Browser Cleanup**, choose Scan Browsers, expand a browser and review each profile. Save your work before letting Clenvra quit the browser. Review the refreshed selection and confirm removal separately. If a background process is still running, close it and choose **Check Again**. Clearing cookies can sign you out. Removing sessions can discard tabs. Read warnings about shared history and bookmark databases before continuing.
 
 ![Browser scan with results grouped by browser](../site/browser.webp)
 
@@ -26,7 +26,7 @@ Start with Large & Old Files or Downloads and inspect the location before removi
 
 Space Map shows folder usage as a treemap or sunburst. Mounted Disks shows available volumes. Snapshots allows review of local snapshots. Removing a snapshot can take away a restore point.
 
-Choose **Disk Health → Check Drives**, then select a physical drive. The report shows identification, capacity and available SMART data. Refresh after connecting a drive. A USB bridge can hide sensor data. An unavailable reading doesn’t establish drive health. Save Report exports a snapshot. Check identifiers before sharing it.
+Choose **Disk Health → Check Drives**, then select a physical drive. The report shows identification, capacity and available SMART data. Clenvra detects connected and disconnected drives. Refresh manually if a change hasn’t appeared. A USB bridge can hide sensor data. An unavailable reading doesn’t establish drive health. Save Report exports a snapshot. Check identifiers before sharing it.
 
 ## Applications and System
 

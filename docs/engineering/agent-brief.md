@@ -1,6 +1,6 @@
 # Brief for coding agents working on Clenvra
 
-> Historical planning record. See the [1.2 user guide](../guide.md) and [release notes](../releases/v1.2.md) for shipped behavior.
+> Historical planning record. See the [1.2.1 user guide](../guide.md) and [release notes](../releases/v1.2.1.md) for shipped behavior.
 
 You are implementing one small, well-defined unit of Clenvra, a native macOS 26+ (Apple Silicon) utility. Read `README.md` and `docs/architecture/safety-model.md` §1 before starting.
 
