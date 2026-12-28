@@ -20,15 +20,18 @@ class Page(HTMLParser):
 
 
 site = Path(__file__).resolve().parents[1] / "site"
-page = Page()
-page.feed((site / "index.html").read_text())
-for link in page.links:
-    url = urlsplit(link)
-    if url.scheme == "https":
-        continue
-    if url.fragment and url.fragment not in page.ids:
-        raise SystemExit(f"Missing section {link}")
-    if url.path:
-        asset = (site / url.path).resolve()
-        if not asset.is_relative_to(site) or not asset.is_file():
-            raise SystemExit(f"Missing asset {link}")
+for path in (site / "index.html", site / "ar.html"):
+    page = Page()
+    page.feed(path.read_text())
+    for link in page.links:
+        url = urlsplit(link)
+        if url.scheme == "https":
+            continue
+        if url.fragment and url.fragment not in page.ids:
+            raise SystemExit(f"Missing section {link}")
+        if url.path:
+            asset = (site / url.path).resolve()
+            if asset == site:
+                asset = site / "index.html"
+            if not asset.is_relative_to(site) or not asset.is_file():
+                raise SystemExit(f"Missing asset {link}")

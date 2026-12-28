@@ -10,7 +10,7 @@ for (const panel of panels) {
       if (other !== panel) other.open = false;
     }
     preview.href = image.src = panel.dataset.image;
-    image.alt = panel.querySelector('summary').textContent + ' in Clenvra';
+    image.alt = panel.dataset.alt;
     if (motion.matches) {
       image.animate([{ opacity: .65, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }],
         { duration: 270, easing: 'ease-out' });
