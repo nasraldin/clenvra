@@ -17,8 +17,7 @@ h1,h2{line-height:1.02;letter-spacing:-.04em;text-wrap:balance}
 h1{font-size:clamp(42px,6vw,88px)}
 em{font-style:normal;color:var(--sky)}
 p,small,footer{color:var(--muted)}
-.hero p,#tour>p{font-size:clamp(17px,1.5vw,21px);max-width:50ch;margin:22px auto 28px;text-wrap:balance}
-.hero p{padding:0 16px}
+#tour>p{font-size:clamp(17px,1.5vw,21px);max-width:50ch;margin:22px auto 28px;text-wrap:balance}
 .download{gap:10px;border-radius:50px;background:var(--sky);color:#041b29;font-weight:680;padding:14px 26px;text-decoration:none;width:fit-content;margin:auto}
 .download:hover{background:#aff0ff;color:#041b29}
 small{display:block;font-size:14px;margin:14px 0 42px}
@@ -53,14 +52,14 @@ nav{font-size:14px;gap:14px}
 .brand img{width:32px;height:32px}
 footer span{width:100%}
 }
-@media(max-width:520px){.hero p{max-width:35ch}small{font-size:12px}h1{font-size:10.5vw}}
+@media(max-width:520px){small{font-size:12px}h1{font-size:10.5vw}}
 @media(prefers-reduced-motion:no-preference){
 :root{scroll-behavior:smooth}
 .dial{animation:sweep 1.6s cubic-bezier(.16,1,.3,1) both}
 @keyframes sweep{from{rotate:-48deg;clip-path:inset(40% 0 0);opacity:.1}to{rotate:0deg;clip-path:inset(0)}}
 }
 .language{color:var(--sky);font-weight:600}
-.benefits{display:flex;justify-content:center;gap:clamp(20px,3vw,48px);margin:30px auto 0;padding:0;list-style:none;font-size:clamp(17px,1.65vw,24px);font-weight:700}
+.benefits{display:flex;justify-content:center;gap:clamp(20px,3vw,48px);margin:30px auto 28px;padding:0;list-style:none;font-size:clamp(17px,1.65vw,24px);font-weight:700}
 .benefits li{display:flex;align-items:center;gap:.55em}
 .benefits li::before{content:"";width:.83em;height:.43em;border:solid #98df58;border-width:0 0 max(2px,.13em) max(2px,.13em);transform:translateY(-.1em) rotate(-45deg)}
 :lang(ar) :is(h1,h2,h3){letter-spacing:normal;line-height:1.32}
