@@ -13,7 +13,7 @@ extension changes, permissions, developer tool cleanup and Recent Items could no
 | File | What it is | How to remake it |
 |---|---|---|
 | `listing.md` | Name, subtitle, promotional text, keywords, description and release notes, in English and Arabic (Modern Standard Arabic), within Mac App Store limits | Edit by hand; every claim must match a shipped feature |
-| `screenshots/en`, `screenshots/ar` | Eight 2880×1800 images with captions, dark mode | `scripts/store-screenshots.sh` for post-scan examples in a disposable VM. Version 1.2 uses fresh Overview and introductory screens composed with scripts/store/compose.py. |
+| `screenshots/en`, `screenshots/ar` | Eight 2880×1800 images with captions, dark mode | `scripts/store-screenshots.sh` for post-scan examples in a disposable VM. Version 1.3 uses native window captures with live Overview readings, sample cleanup data and captions from scripts/store/compose.py. The website also shows Smart Clean and Downloads in both languages. |
 
 ## Release steps
 

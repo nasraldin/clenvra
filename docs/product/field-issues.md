@@ -1,6 +1,6 @@
 # Issues found in real use
 
-> Historical planning record. See the [1.2.1 user guide](../guide.md) and [release notes](../releases/v1.2.1.md) for shipped behavior.
+> Historical planning record. See the [1.3 user guide](../guide.md) and [release notes](../releases/v1.3.md) for shipped behavior.
 
 Found by the owner while freeing ~75 GB on the work Mac with Clenvra 1.0.0 (2026-10-28). Each item says whether it is a bug or a design gap, and which redesign slice (`docs/superpowers/specs/2026-10-28-ui-redesign-design.md`) fixes it. Bugs get a failing test first.
 

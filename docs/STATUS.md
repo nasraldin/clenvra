@@ -1,6 +1,6 @@
-# Clenvra 1.2.1
+# Clenvra 1.3
 
-The direct edition targets Apple silicon and macOS 26+. Version 1.2.1 is build 13. The separate sandboxed Clenvra Space app has its own version and release process.
+The direct edition targets Apple silicon and macOS 26+. Version 1.3 is build 14. The separate sandboxed Clenvra Space app has its own version and release process.
 
 ## Setting up on a new Mac
 
@@ -13,7 +13,7 @@ The release toolchain is Xcode 27.3 (27C47), Apple Swift 6.4.4, Swift language m
 
 ## Verification
 
-The disposable guest passed all 937 package tests with the three opt-in benchmarks enabled. See the [cleanup and accessibility audit](testing/cleanup-audit.md) for the UI checks, test environments and remaining hardware limits.
+For 1.3, 971 package tests passed locally. The formatting checks, Xcode package tests and Release build also passed. See the [signed download verification](store/readiness.md). The earlier disposable guest run covered 937 tests including three opt-in benchmarks. See the [cleanup and accessibility audit](testing/cleanup-audit.md) for the UI checks, test environments and remaining hardware limits.
 
 ## Distribution
 

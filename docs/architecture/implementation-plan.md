@@ -1,6 +1,6 @@
 # Architecture Review and Implementation Plan
 
-> Historical planning record. See the [1.2.1 user guide](../guide.md) and [release notes](../releases/v1.2.1.md) for shipped behavior.
+> Historical planning record. See the [1.3 user guide](../guide.md) and [release notes](../releases/v1.3.md) for shipped behavior.
 
 **Revision 2.** Scope is all of the owner's Apple Silicon Macs, professional breadth.
 

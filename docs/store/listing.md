@@ -1,6 +1,6 @@
-# Clenvra 1.2.1 for Mac
+# Clenvra 1.3 for Mac
 
-[Download](https://github.com/nasraldin/clenvra/releases/download/v1.2.1/Clenvra-1.2.1.dmg) · [Release notes](../releases/v1.2.1.md) · [English screenshots](screenshots/en) · [العربية](screenshots/ar)
+[Download](https://github.com/nasraldin/clenvra/releases/download/v1.3/Clenvra-1.3.dmg) · [Release notes](../releases/v1.3.md) · [English screenshots](screenshots/en) · [العربية](screenshots/ar)
 
 ## English
 
@@ -8,7 +8,7 @@ Explore folders with Space Map, compare duplicates and similar photos, review br
 
 Scans run locally. Review the selection before confirming. Eligible files can be restored from the Trash through Activity. Permanent deletion, clearing recent lists and tool-managed removals cannot be undone there. Optional update checks contact external services.
 
-Version 1.2.1 asks before quitting apps during cleanup, detects drive changes and improves keyboard and VoiceOver support.
+Version 1.3 adds Smart Clean, browser profile discovery and expandable Downloads folders. Review selected Trash contents and developer commands before confirming permanent removal.
 
 ## العربية
 
@@ -16,7 +16,7 @@ Version 1.2.1 asks before quitting apps during cleanup, detects drive changes an
 
 يجري الفحص محليًا. حدّد العناصر وراجع التأكيد قبل الحذف. يمكنك استعادة الملفات المؤهلة من سلة المهملات عبر سجل النشاط. لا يمكن من خلاله التراجع عن الحذف النهائي أو مسح القوائم الأخيرة أو الإزالة بأوامر الأدوات. يتصل البحث الاختياري عن التحديثات بخدمات خارجية.
 
-يطلب الإصدار 1.2.1 إذنك قبل إنهاء التطبيقات أثناء التنظيف، ويرصد تغيّرات الأقراص المتصلة، ويحسّن دعم لوحة المفاتيح وVoiceOver.
+يضيف الإصدار 1.3 التنظيف الذكي واكتشاف ملفات المتصفحات الشخصية وتصفّح مجلدات التنزيلات. راجع محتويات سلة المهملات وأوامر أدوات المطوّرين المحدّدة قبل تأكيد الحذف النهائي.
 
 ## Distribution
 

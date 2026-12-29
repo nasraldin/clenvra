@@ -2,25 +2,31 @@
 
 Find what’s taking up space, compare files and review each cleanup before it runs. Clenvra is a native, open-source Mac utility for Apple silicon, available in English and Arabic.
 
-**[Download Clenvra 1.2.1](https://github.com/nasraldin/clenvra/releases/download/v1.2.1/Clenvra-1.2.1.dmg)** · [Website](https://nasraldin.github.io/clenvra/) · [User guide](docs/guide.md) · [Release notes](docs/releases/v1.2.1.md)
+**[Download Clenvra 1.3](https://github.com/nasraldin/clenvra/releases/download/v1.3/Clenvra-1.3.dmg)** · [Website](https://nasraldin.github.io/clenvra/) · [User guide](docs/guide.md) · [Release notes](docs/releases/v1.3.md)
 
 ![Clenvra Overview in dark mode showing disk usage, memory, network, battery, CPU, GPU and power readings](site/overview.webp)
 
 ## Get started
 
-Requires **macOS 26 or later** on Apple silicon. Open the [signed and notarized DMG](https://github.com/nasraldin/clenvra/releases/download/v1.2.1/Clenvra-1.2.1.dmg), drag Clenvra into Applications and launch it there. To verify the download, save [SHA256SUMS](https://github.com/nasraldin/clenvra/releases/download/v1.2.1/SHA256SUMS) beside the DMG and run `shasum -a 256 -c SHA256SUMS` in that folder.
+Requires **macOS 26 or later** on Apple silicon. Open the [signed and notarized DMG](https://github.com/nasraldin/clenvra/releases/download/v1.3/Clenvra-1.3.dmg), drag Clenvra into Applications and launch it there. To verify the download, save [SHA256SUMS](https://github.com/nasraldin/clenvra/releases/download/v1.3/SHA256SUMS) beside the DMG and run `shasum -a 256 -c SHA256SUMS` in that folder.
 
 Choose **Scan Everything** for five read-only checks or open a specific tool. Inspect the results and check the selection before confirming an action.
 
 | Workspace | What you can do |
 | --- | --- |
 | Overview | Monitor live resource use, inspect hardware and open recommendations, Activity or Settings. |
-| Clean Up | Review system junk, browser data and recent item lists. |
-| Files | Find large files, downloads, screenshots, exact duplicates and visually similar photos. |
+| Clean Up | Use Smart Clean for recommended items or review system junk, browser profiles and recent lists. |
+| Files | Expand Downloads folders to select individual files. Find large files, screenshots, exact duplicates and visually similar photos. |
 | Storage | Explore the Space Map, mounted disks, SMART readings and local snapshots. |
 | Applications | Review updates, backups, uninstall candidates, leftovers, extensions and startup items. |
 | System | Inspect processes, security checks and permissions. |
 | Developer Tools | Review project builds, caches, simulator runtimes and virtual machines. |
+
+## Smart Clean
+
+Review recommended caches, logs, generated builds, Trash contents and supported developer commands together. Trash is selected by default. Uncheck it to keep those files. Emptying Trash and running cleanup commands are permanent, even when you move other files to Trash.
+
+![Smart Clean recommendations and selection totals](site/smart-clean.webp)
 
 ## Safety and privacy
 
