@@ -48,6 +48,7 @@ struct StatusBadge: View {
         if needsHelper { return "Needs System Helper" }
         return switch candidate.status {
         case .available: candidate.risk == .safe ? "Safe" : "Review"
+        case .ownerUnknown: "App status unknown"
         case .inUse: "In use"
         case .systemManaged: "Managed by macOS"
         case .protected: "Protected"
@@ -58,6 +59,7 @@ struct StatusBadge: View {
         if needsHelper { return "lock.shield" }
         return switch candidate.status {
         case .available: candidate.risk == .safe ? "checkmark.shield" : "exclamationmark.triangle"
+        case .ownerUnknown: "questionmark.circle"
         case .inUse: "app.badge.clock"
         case .systemManaged, .protected: "lock"
         }
@@ -67,7 +69,7 @@ struct StatusBadge: View {
         if needsHelper { return .secondary }
         return switch candidate.status {
         case .available: candidate.risk == .safe ? .green : .orange
-        case .inUse, .systemManaged, .protected: .secondary
+        case .inUse, .ownerUnknown, .systemManaged, .protected: .secondary
         }
     }
 }
@@ -79,6 +81,7 @@ extension CleanupCategory {
         case .logs: "Logs"
         case .crashReports: "Crash Reports"
         case .installers: "Installers & Disk Images"
+        case .deviceUpdates: "Device Software Updates"
         case .deviceBackups: "iPhone & iPad Backups"
         case .trash: "Trash"
         case .browserCaches: "Browser Caches"
@@ -105,6 +108,7 @@ extension CleanupCategory {
         case .logs: "Diagnostic logs older than a week. Apps keep writing new ones."
         case .crashReports: "Reports from past app crashes, older than a week."
         case .installers: "Disk images and installer packages in Downloads. Check you no longer need them."
+        case .deviceUpdates: "Downloaded iPhone and iPad updates. Device backups are kept."
         case .deviceBackups: "Local backups of iPhone and iPad. Removing one deletes that backup."
         case .trash: "Items already in the Trash. Emptying it cannot be undone."
         case .browserCaches: "Cached web content. History, passwords and sign-ins are kept."
@@ -118,7 +122,7 @@ extension CleanupCategory {
         case .emptyFolders: "Folders in Downloads, Desktop and Documents with nothing inside."
         case .custom: "Folders you added in Settings. Always check them before removing."
         case .aiModels: "Downloaded AI models. You can download them again, but they are large."
-        case .xcode: "Build data and device support files. Xcode recreates them; the next build is slower."
+        case .xcode: "Xcode can rebuild generated files. Package checkouts are kept. The next build may take longer."
         case .simulators: "Temporary CoreSimulator files. Review installed platforms separately in Developer Tools."
         case .packageCaches: "Downloaded packages kept by package managers. They are downloaded again when needed."
         case .projectArtifacts:
@@ -134,6 +138,7 @@ extension CleanupCategory {
         case .logs: "doc.text"
         case .crashReports: "exclamationmark.bubble"
         case .installers: "shippingbox"
+        case .deviceUpdates: "arrow.down.circle"
         case .deviceBackups: "iphone"
         case .trash: "trash"
         case .browserCaches: "globe"

@@ -33,20 +33,11 @@ struct ResetAppSheet: View {
             Text("Removes the app's settings, caches and saved state. The app stays installed.")
                 .foregroundStyle(.secondary)
             if isRunning {
-                HStack {
-                    Label {
-                        Text("Quit \(app.name) to reset it.")
-                    } icon: {
-                        Image(systemName: "app.badge.clock")
-                    }
-                    .foregroundStyle(.secondary)
-                    Spacer()
-                    QuitForReview(bundleID: app.bundleIdentifier, path: app.id) {
-                        let updated = await session.resetItems(for: app)
-                        items = updated
-                        selection.formIntersection(updated.filter { session.isSelectable($0) }.map(\.path))
-                        await session.refreshAvailability()
-                    }
+                AppQuitForReview(app: app) {
+                    let updated = await session.resetItems(for: app)
+                    items = updated
+                    selection.formIntersection(updated.filter { session.isSelectable($0) }.map(\.path))
+                    await session.refreshAvailability()
                 }
             }
             content

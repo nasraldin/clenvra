@@ -6,6 +6,26 @@ import Testing
 
 @Suite("OpenDirectory")
 struct OpenDirectoryTests {
+    @Test("Interrupted directory reads retry, but access denials are returned immediately")
+    func retryRead() {
+        var attempts = 0
+        let value = OpenDirectory.retryRead { () -> Int32 in
+            attempts += 1
+            errno = EINTR
+            return attempts == 1 ? -1 : 42
+        }
+        #expect(value == 42)
+        #expect(attempts == 2)
+        let failure = OpenDirectory.retryRead { () -> Int32 in
+            attempts += 1
+            errno = EACCES
+            return -1
+        }
+        let code = errno
+        #expect(failure == -1 && code == EACCES)
+        #expect(attempts == 3)
+    }
+
     private let scratch: TemporaryDirectory
     private let fixture: FixtureBuilder
     private var root: URL { scratch.url }

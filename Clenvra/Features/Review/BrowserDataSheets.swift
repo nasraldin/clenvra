@@ -45,39 +45,6 @@ extension BrowserDataGroup {
         "Clearing history also removes bookmarks stored in the same database."
 }
 
-extension Browser {
-    /// Folder names that identify this browser's data in a skipped path, matched as whole path components.
-    private var pathMarkers: [String] {
-        switch self {
-        case .safari: ["/Library/Safari/", "/Containers/com.apple.Safari/", "/Library/Cookies/"]
-        case .chrome: ["/Application Support/Google/Chrome/"]
-        case .edge: ["/Application Support/Microsoft Edge/"]
-        case .brave: ["/Application Support/BraveSoftware/Brave-Browser/"]
-        case .arc: ["/Application Support/Arc/"]
-        case .vivaldi: ["/Application Support/Vivaldi/"]
-        case .opera: ["/Application Support/com.operasoftware.Opera/"]
-        case .firefox: ["/Application Support/Firefox/"]
-        case .zen: ["/Application Support/zen/"]
-        }
-    }
-
-    /// The browser whose data folder contains a path the scan could not read.
-    init?(skippedPath path: String) {
-        let path = path + "/"
-        if let browser = Self.allCases.first(where: { browser in
-            guard let folder = browser.cacheFolder else { return false }
-            return path.contains("/" + folder + "/")
-        }) {
-            self = browser
-            return
-        }
-        guard let browser = Self.allCases.first(where: { $0.pathMarkers.contains { path.contains($0) } }) else {
-            return nil
-        }
-        self = browser
-    }
-}
-
 struct BrowserIcon: View {
     let image: NSImage?
     let size: CGFloat
@@ -103,7 +70,7 @@ struct ConfirmBrowserDataSheet: View {
 
     var body: some View {
         let byBrowser = Dictionary(grouping: items, by: \.browser)
-        let browsers = Browser.allCases.filter { byBrowser[$0] != nil }
+        let browsers = byBrowser.keys.sorted { $0.displayName < $1.displayName }
         DeleteReviewSheet(
             title: Text("Delete browser data?"), count: items.count,
             bytes: items.reduce(0) { $0 + $1.candidate.reclaimableSize }, identifier: "browserData",

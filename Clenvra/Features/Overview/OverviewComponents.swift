@@ -131,3 +131,18 @@ struct ReviewRowStyle: ButtonStyle {
             .feedbackMotion(value: hovered)
     }
 }
+
+/// The symbol is decorative. VoiceOver reads the title once.
+struct OverviewCardTitle: View {
+    let title: Text
+    let symbol: String
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: symbol)
+                .foregroundStyle(Color.instrument)
+                .accessibilityHidden(true)
+            title
+        }.font(.title3.bold())
+    }
+}

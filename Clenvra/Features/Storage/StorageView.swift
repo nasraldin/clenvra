@@ -47,7 +47,7 @@ struct StorageView: View {
         .workspaceSheet(isPresented: $isConfirming) {
             ConfirmCleanupSheet(paths: session.selection, bytes: session.selectedBytes, symbol: "folder.fill") { mode in
                 isConfirming = false
-                Task { feedback.cleanup(await session.moveSelectionToTrash(mode: mode)) }
+                Task { feedback.cleanup(await feedback.removing { await session.moveSelectionToTrash(mode: mode) }) }
             }
         }
         .task {
@@ -65,7 +65,9 @@ struct StorageView: View {
     private func scanClutter() async {
         await session.loadClutter()
         let items = session.clutter.filter { $0.source == page.clutterSource }
-        feedback.scan(pageSection, count: items.count, bytes: items.reduce(0) { $0 + $1.item.allocatedSize })
+        feedback.scan(
+            pageSection, count: items.count, bytes: items.reduce(0) { $0 + $1.item.allocatedSize },
+            skipped: page == .clutter ? session.downloadIssues.map { ScanIssue($0) } : [])
     }
 
     // MARK: - Content

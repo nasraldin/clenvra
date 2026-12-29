@@ -37,6 +37,11 @@ public final class StorageSession {
     public private(set) var currentPath: String
     /// Children of `currentPath`, largest first.
     public private(set) var children: [StorageItem] = []
+    private var downloadSizes: StorageSnapshot?
+    private var downloadGeneration = 0
+    public private(set) var expandedDownloads: Set<String> = []
+    public private(set) var downloadChildren: [String: [ClutterItem]] = [:]
+    public private(set) var downloadIssues: [SkippedPath] = []
     public private(set) var clutter: [ClutterItem] = []
     public private(set) var isLoadingClutter = false
     /// Downloads and screenshots have been listed at least once; until then the page offers a Scan button.
@@ -268,7 +273,7 @@ public final class StorageSession {
                     path: childPath, name: name, kind: .directory, allocatedSize: child.allocated,
                     reclaimableSize: child.reclaimable, logicalSize: child.logical, fileCount: child.fileCount,
                     folderCount: child.directoryCount, modificationDate: child.latestModification,
-                    protection: policy.protection(for: childPath), ruleRoot: snapshot.root,
+                    protection: policy.reviewProtection(for: childPath), ruleRoot: snapshot.root,
                     snapshot: FileSnapshot(
                         identity: child.identity, kind: .directory, logicalSize: nil, modificationDate: nil)))
         }
@@ -342,10 +347,15 @@ public final class StorageSession {
         return StorageScanner.normalize(path)
     }
 
-    /// Reads ~/Downloads (files only, source `.downloads`) and the screenshots folder (system-named screenshots and
+    /// Reads ~/Downloads (top-level items, source `.downloads`) and the screenshots folder (system-named screenshots and
     /// recordings only, source `.screenshots`). A file in Downloads is always `.downloads` and is listed once.
     public func loadClutter() async {
+        guard !isLoadingClutter else { return }
         isLoadingClutter = true
+        downloadGeneration += 1
+        let reopen = expandedDownloads.sorted()
+        expandedDownloads = []
+        downloadChildren = [:]
         defer {
             isLoadingClutter = false
             hasLoadedClutter = true
@@ -353,28 +363,46 @@ public final class StorageSession {
         let downloads = Self.join(home, "Downloads")
         let shots = Self.screenshotsFolder(configured: screenshotsLocation, home: home)
         let read = try? await executor.run {
-            let entries = ((try? OpenDirectory(path: downloads).entries()) ?? []).filter { $0.kind == .file }
+            let entries: [FileEntry]
+            let issue: SkippedPath?
+            do {
+                entries = try OpenDirectory(path: downloads).entries()
+                issue = nil
+            } catch {
+                entries = []
+                let reason = (error as? FileSystemError).map(StorageScanner.reason(for:)) ?? .changedDuringScan
+                issue = SkippedPath(path: downloads, reason: reason)
+            }
             var hosts: [String: String] = [:]
-            for entry in entries {
+            for entry in entries where entry.kind == .file {
                 hosts[entry.name] = DownloadSource.host(atPath: Self.join(downloads, entry.name))
             }
             let canonical = Self.canonical(shots)
             let shotEntries = canonical.flatMap { try? OpenDirectory(path: $0).entries() } ?? []
             return ClutterRead(
-                downloads: entries, downloadHosts: hosts, screenshotsFolder: canonical, screenshots: shotEntries)
+                downloads: entries, issue: issue, downloadHosts: hosts, screenshotsFolder: canonical,
+                screenshots: shotEntries)
         }
+        // Measure each folder tree once, keeping only its top-level row selectable.
+        let sizes: StorageSnapshot?
+        do {
+            sizes = try await StorageScanner.scan(root: downloads, executor: executor)
+            downloadIssues = sizes?.skipped ?? []
+        } catch {
+            sizes = nil
+            let reason = (error as? FileSystemError).map(StorageScanner.reason(for:)) ?? .changedDuringScan
+            downloadIssues = [SkippedPath(path: downloads, reason: reason)]
+        }
+        if let issue = read?.issue, !downloadIssues.contains(issue) { downloadIssues.append(issue) }
         let downloadEntries = read?.downloads ?? []
         let downloadHosts = read?.downloadHosts ?? [:]
         let shotsFolder = read?.screenshotsFolder
         let shotEntries = read?.screenshots ?? []
         let date = now()
         var items: [String: ClutterItem] = [:]
-        // Hidden files (.localized, .DS_Store) belong to macOS and Finder, not to the person's downloads.
-        for entry in downloadEntries where !entry.name.hasPrefix(".") {
-            let item = fileItem(entry, in: downloads, ruleRoot: downloads)
-            items[item.path] = ClutterItem(
-                item: item, kind: ClutterKind.classify(name: entry.name), age: .of(entry.modificationDate, now: date),
-                source: .downloads, sourceHost: downloadHosts[entry.name])
+        downloadSizes = sizes
+        for row in downloadRows(downloadEntries, in: downloads, hosts: downloadHosts) {
+            items[row.id] = row
         }
         // A screenshot saved into Downloads is a download: the Downloads tab lists it, the Other tab does not.
         if let shotsFolder, shotsFolder != downloads {
@@ -392,7 +420,87 @@ public final class StorageSession {
             lhs.item.allocatedSize != rhs.item.allocatedSize
                 ? lhs.item.allocatedSize > rhs.item.allocatedSize : lhs.item.path < rhs.item.path
         }
+        for path in reopen { await expandDownload(path) }
         pruneSelection()
+    }
+
+    private func downloadRows(_ entries: [FileEntry], in folder: String, hosts: [String: String] = [:]) -> [ClutterItem]
+    {
+        let downloads = Self.join(home, "Downloads")
+        let sizes = downloadSizes
+        let date = now()
+        var rows: [ClutterItem] = []
+        for entry in entries where entry.name != ".localized" && entry.name != ".DS_Store" {
+            let path = Self.join(folder, entry.name)
+            let item: StorageItem
+            if entry.kind == .directory {
+                let aggregate = sizes?.aggregate(at: path)
+                let verified = aggregate?.identity == entry.identity && sizes?.isComplete == true
+                if !verified && !downloadIssues.contains(where: { $0.path == path }) {
+                    downloadIssues.append(SkippedPath(path: path, reason: .changedDuringScan))
+                }
+                item = StorageItem(
+                    path: path, name: entry.name, kind: .directory,
+                    allocatedSize: aggregate?.allocated ?? 0, reclaimableSize: aggregate?.reclaimable ?? 0,
+                    logicalSize: aggregate?.logical ?? 0, fileCount: aggregate?.fileCount ?? 0,
+                    folderCount: aggregate?.directoryCount ?? 0, modificationDate: entry.modificationDate,
+                    protection: verified ? policy.reviewProtection(for: path) : .invalid,
+                    ruleRoot: downloads, snapshot: FileSnapshot(entry))
+            } else {
+                item = fileItem(entry, in: folder, ruleRoot: downloads)
+            }
+            rows.append(
+                ClutterItem(
+                    item: item, kind: entry.kind == .directory ? .folder : ClutterKind.classify(name: entry.name),
+                    age: .of(entry.modificationDate, now: date),
+                    source: .downloads, sourceHost: hosts[entry.name]))
+        }
+        return rows.sorted {
+            $0.item.allocatedSize == $1.item.allocatedSize
+                ? $0.id < $1.id : $0.item.allocatedSize > $1.item.allocatedSize
+        }
+    }
+
+    public func collapseDownload(_ path: String) {
+        expandedDownloads.remove(path)
+    }
+
+    /// Only open a scanned folder beneath Downloads. Never follow a link or a replacement directory.
+    public func expandDownload(_ path: String) async {
+        let parent = StorageScanner.parent(of: path)
+        let siblings = parent == downloadSizes?.root ? clutter : downloadChildren[parent] ?? []
+        guard let row = siblings.first(where: { $0.id == path && $0.source == .downloads }),
+            row.item.kind == .directory, row.item.isSelectable,
+            expandedDownloads.insert(path).inserted, downloadChildren[path] == nil
+        else { return }
+        let generation = downloadGeneration
+        let expected = row.item.snapshot.identity
+        do {
+            let listing = try await executor.run {
+                let directory = try SafeWalk.openDirectory(path)
+                guard try directory.identity() == expected else { throw SafetyRefusal.changedSinceScan }
+                return try directory.read()
+            }
+            guard generation == downloadGeneration else { return }
+            downloadChildren[path] = downloadRows(listing.entries, in: path)
+            if listing.unreadableCount > 0 {
+                let issue = SkippedPath(path: path, reason: .unreadableEntries(listing.unreadableCount))
+                if !downloadIssues.contains(issue) { downloadIssues.append(issue) }
+            }
+        } catch {
+            guard generation == downloadGeneration else { return }
+            let reason: SkippedPath.Reason
+            if let error = error as? FileSystemError {
+                reason = StorageScanner.reason(for: error)
+            } else if error as? SafetyRefusal == .permissionDenied {
+                reason = .permissionDenied
+            } else {
+                reason = .changedDuringScan
+            }
+            let issue = SkippedPath(path: path, reason: reason)
+            if !downloadIssues.contains(issue) { downloadIssues.append(issue) }
+            downloadChildren[path] = []
+        }
     }
 
     /// Downloads & Screenshots grouped by kind or by age (fixed order) or by website (largest first, unknown last);
@@ -449,7 +557,9 @@ public final class StorageSession {
             switch list {
             case .browser: children
             case .largeFiles: largeFiles
-            case .clutter: clutter.filter { clutterSource == nil || $0.source == clutterSource }.map(\.item)
+            case .clutter:
+                clutter.filter { clutterSource == nil || $0.source == clutterSource }.map(\.item)
+                    + (clutterSource == .screenshots ? [] : downloadChildren.values.flatMap { $0.map(\.item) })
             }
         return Dictionary(items.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
     }
@@ -457,7 +567,26 @@ public final class StorageSession {
     /// Replaces the selection; protected items and items not in the visible list are dropped.
     public func setSelection(_ paths: Set<String>) {
         let visible = visibleItems
-        selection = paths.filter { visible[$0]?.isSelectable == true }
+        var proposed = paths.filter { visible[$0]?.isSelectable == true }
+        if list == .clutter && !downloadChildren.isEmpty {
+            // The most recent check wins. Never schedule a directory and one of its descendants together.
+            let added = proposed.subtracting(selection)
+            for path in proposed {
+                var parent = StorageScanner.parent(of: path)
+                while parent.hasPrefix(home + "/") {
+                    if proposed.contains(parent) {
+                        if added.contains(path) && !added.contains(parent) {
+                            proposed.remove(parent)
+                        } else {
+                            proposed.remove(path)
+                            break
+                        }
+                    }
+                    parent = StorageScanner.parent(of: parent)
+                }
+            }
+        }
+        selection = proposed
     }
 
     /// Checks or unchecks one item for Move to Trash; protected items and items not shown cannot be checked.
@@ -521,8 +650,9 @@ public final class StorageSession {
 
 /// What `loadClutter` read on the executor.
 private struct ClutterRead: Sendable {
-    /// Regular files only.
+    /// Top-level items, without following links.
     let downloads: [FileEntry]
+    let issue: SkippedPath?
     /// Website of each download, by file name; read only for the files listed.
     let downloadHosts: [String: String]
     let screenshotsFolder: String?

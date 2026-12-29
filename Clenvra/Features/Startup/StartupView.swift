@@ -369,10 +369,12 @@ struct StartupView: View {
         guard !items.isEmpty, !isChanging else { return }
         isChanging = true
         Task {
-            let outcomes = await session.withOneAuthorization {
-                var outcomes: [StartupSession.RemovalOutcome] = []
-                for item in items { outcomes.append(await session.remove(item, mode: mode)) }
-                return outcomes
+            let outcomes = await feedback.removing {
+                await session.withOneAuthorization {
+                    var outcomes: [StartupSession.RemovalOutcome] = []
+                    for item in items { outcomes.append(await session.remove(item, mode: mode)) }
+                    return outcomes
+                }
             }
             isChanging = false
             let message: LocalizedStringResource

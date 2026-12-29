@@ -1,39 +1,47 @@
 import Darwin
 import Foundation
 
-/// A browser whose explicitly reviewed history, cookie, session and site-data stores can be cleaned.
-public enum Browser: String, Sendable, Hashable, Codable, CaseIterable {
-    case safari, chrome, edge, brave, arc, vivaldi, opera, firefox, zen
+/// Built-in browsers can be scanned for residual data even when no longer installed.
+/// Additional browsers are supplied by the current Launch Services inventory.
+public struct Browser: Sendable, Hashable, Codable {
+    public let rawValue: String
+    public let displayName: String
+    public let bundleIdentifier: String
+    let supportFolder: String?
 
-    /// The name shown beside a browser's data groups.
-    public var displayName: String {
-        switch self {
-        case .safari: "Safari"
-        case .chrome: "Google Chrome"
-        case .edge: "Microsoft Edge"
-        case .brave: "Brave"
-        case .arc: "Arc"
-        case .vivaldi: "Vivaldi"
-        case .opera: "Opera"
-        case .firefox: "Firefox"
-        case .zen: "Zen"
-        }
+    init(rawValue: String, displayName: String, bundleIdentifier: String, supportFolder: String? = nil) {
+        self.rawValue = rawValue
+        self.displayName = displayName
+        self.bundleIdentifier = bundleIdentifier
+        self.supportFolder = supportFolder
     }
 
-    /// The owner identity used both while scanning and immediately before every Trash operation.
-    public var bundleIdentifier: String {
-        switch self {
-        case .safari: "com.apple.Safari"
-        case .chrome: "com.google.Chrome"
-        case .edge: "com.microsoft.edgemac"
-        case .brave: "com.brave.Browser"
-        case .arc: "company.thebrowser.Browser"
-        case .vivaldi: "com.vivaldi.Vivaldi"
-        case .opera: "com.operasoftware.Opera"
-        case .firefox: "org.mozilla.firefox"
-        case .zen: "app.zen-browser.zen"
-        }
-    }
+    public static let safari = Browser(rawValue: "safari", displayName: "Safari", bundleIdentifier: "com.apple.Safari")
+    public static let chrome = Browser(
+        rawValue: "chrome", displayName: "Google Chrome", bundleIdentifier: "com.google.Chrome",
+        supportFolder: "Library/Application Support/Google/Chrome")
+    public static let edge = Browser(
+        rawValue: "edge", displayName: "Microsoft Edge", bundleIdentifier: "com.microsoft.edgemac",
+        supportFolder: "Library/Application Support/Microsoft Edge")
+    public static let brave = Browser(
+        rawValue: "brave", displayName: "Brave", bundleIdentifier: "com.brave.Browser",
+        supportFolder: "Library/Application Support/BraveSoftware/Brave-Browser")
+    public static let arc = Browser(
+        rawValue: "arc", displayName: "Arc", bundleIdentifier: "company.thebrowser.Browser",
+        supportFolder: "Library/Application Support/Arc/User Data")
+    public static let vivaldi = Browser(
+        rawValue: "vivaldi", displayName: "Vivaldi", bundleIdentifier: "com.vivaldi.Vivaldi",
+        supportFolder: "Library/Application Support/Vivaldi")
+    public static let opera = Browser(
+        rawValue: "opera", displayName: "Opera", bundleIdentifier: "com.operasoftware.Opera",
+        supportFolder: "Library/Application Support/com.operasoftware.Opera")
+    public static let firefox = Browser(
+        rawValue: "firefox", displayName: "Firefox", bundleIdentifier: "org.mozilla.firefox",
+        supportFolder: "Library/Application Support/Firefox")
+    public static let zen = Browser(
+        rawValue: "zen", displayName: "Zen", bundleIdentifier: "app.zen-browser.zen",
+        supportFolder: "Library/Application Support/zen")
+    public static let allCases: [Browser] = [.safari, .chrome, .edge, .brave, .arc, .vivaldi, .opera, .firefox, .zen]
 
     /// Shared with the browser-owned temporary folders scanned by System Junk.
     public var cacheFolder: String? {
@@ -42,19 +50,6 @@ public enum Browser: String, Sendable, Hashable, Codable, CaseIterable {
         }
     }
 
-    fileprivate var supportFolder: String? {
-        switch self {
-        case .safari: nil
-        case .chrome: "Library/Application Support/Google/Chrome"
-        case .edge: "Library/Application Support/Microsoft Edge"
-        case .brave: "Library/Application Support/BraveSoftware/Brave-Browser"
-        case .arc: "Library/Application Support/Arc/User Data"
-        case .vivaldi: "Library/Application Support/Vivaldi"
-        case .opera: "Library/Application Support/com.operasoftware.Opera"
-        case .firefox: "Library/Application Support/Firefox"
-        case .zen: "Library/Application Support/zen"
-        }
-    }
 }
 
 /// The independently opt-in kinds of browser data.
@@ -137,7 +132,9 @@ public enum BrowserDataCatalog {
         "Cookies", "Cookies-wal", "Cookies-shm", "Cookies-journal",
         "Network/Cookies", "Network/Cookies-wal", "Network/Cookies-shm", "Network/Cookies-journal",
     ]
-    private static let chromiumSessions = ["Current Session", "Current Tabs", "Last Session", "Last Tabs", "Sessions"]
+    private static let chromiumSessions = [
+        "Current Session", "Current Tabs", "Last Session", "Last Tabs", "Sessions", "Sessions_Encrypted",
+    ]
     private static let chromiumSiteData = ["Local Storage", "IndexedDB", "Session Storage"]
 
     private static let geckoHistory = [
@@ -173,7 +170,8 @@ public enum BrowserDataCatalog {
         locations.filter { $0.browser == browser }
     }
 
-    private static let chromiumRows: [BrowserDataLocation] = chromiumBrowsers.flatMap { browser in
+    private static let chromiumRows = chromiumBrowsers.flatMap(chromium)
+    fileprivate static func chromium(_ browser: Browser) -> [BrowserDataLocation] {
         [
             BrowserDataLocation(
                 browser: browser, dataType: .caches, root: .profile, relativePaths: ["Cache", "Code Cache", "GPUCache"]),
@@ -188,7 +186,8 @@ public enum BrowserDataCatalog {
         ]
     }
 
-    private static let geckoRows: [BrowserDataLocation] = geckoBrowsers.flatMap { browser in
+    private static let geckoRows = geckoBrowsers.flatMap(gecko)
+    fileprivate static func gecko(_ browser: Browser) -> [BrowserDataLocation] {
         [
             BrowserDataLocation(
                 browser: browser, dataType: .caches, root: .profile, relativePaths: ["cache2", "startupCache"]),
@@ -312,9 +311,14 @@ public struct BrowserDataScanResult: Sendable {
     public let profiles: [BrowserDataProfile]
     public let groups: [BrowserDataGroup]
     public let skipped: [SkippedPath]
+    public let issues: [Browser: [SkippedPath]]
     public var items: [BrowserDataItem] { groups.flatMap(\.items) }
 
-    fileprivate init(profiles: [BrowserDataProfile], groups: [BrowserDataGroup], skipped: [SkippedPath]) {
+    fileprivate init(
+        profiles: [BrowserDataProfile], groups: [BrowserDataGroup], skipped: [SkippedPath],
+        issues: [Browser: [SkippedPath]] = [:]
+    ) {
+        self.issues = issues
         self.profiles = profiles
         self.groups = groups
         self.skipped = skipped
@@ -322,10 +326,11 @@ public struct BrowserDataScanResult: Sendable {
 }
 
 private enum BrowserProfileStrategy {
-    case chromium, firefox, safari
+    case chromium, firefox, safari, detected
 }
 
 private struct DiscoveredProfiles {
+    var locations: [String: [BrowserDataLocation]] = [:]
     var profiles: [BrowserDataProfile] = []
     var skipped: [SkippedPath] = []
 }
@@ -335,6 +340,7 @@ private struct DirectoryMeasurement {
     var allocated: Int64 = 0
     var reclaimable: Int64 = 0
     var protectedReason: ProtectionReason?
+    var hasCleanableFile = false
     var hasProtectiveFlags = false
     var hasUnsafeContent = false
     var skipped: [SkippedPath] = []
@@ -346,40 +352,93 @@ public enum BrowserDataScanner {
     @concurrent public static func scan(
         home: String, policy: ProtectionPolicy,
         ownerState: @escaping @Sendable (String) -> OwnerState,
-        executor: FSExecutor = .shared, progress: @escaping @Sendable (Int) -> Void = { _ in }
+        executor: FSExecutor = .shared, browsers: [Browser] = Browser.allCases,
+        progress: @escaping @Sendable (Int) -> Void = { _ in }
     ) async -> BrowserDataScanResult {
         do {
             return try await executor.run {
-                scanSynchronously(home: home, policy: policy, ownerState: ownerState, progress: progress)
+                scanSynchronously(
+                    home: home, policy: policy, ownerState: ownerState, browsers: browsers, progress: progress)
             }
         } catch {
             return BrowserDataScanResult(profiles: [], groups: [], skipped: [])
         }
     }
 
+    /// Reuse profile discovery, measurement and protection checks, reading only disposable caches.
+    static func profileCaches(
+        rule: CleanupRule, home: String, policy: ProtectionPolicy, browsers: [Browser],
+        ownerState: @escaping @Sendable (String) -> OwnerState, executor: FSExecutor
+    ) async -> RuleScanResult {
+        do {
+            return try await executor.run {
+                var seen = Set<String>()
+                var candidates: [CleanupCandidate] = []
+                var skipped = Set<SkippedPath>()
+                for browser in browsers {
+                    let discovery = discoverProfiles(for: browser, home: home)
+                    skipped.formUnion(discovery.skipped)
+                    for profile in discovery.profiles {
+                        let rows = discovery.locations[profile.path] ?? BrowserDataCatalog.locations(for: browser)
+                        let caches = rows.filter { location in
+                            guard location.dataType == .caches else { return false }
+                            // Standard rules already own Library/Caches. Never include offline CacheStorage.
+                            if case .home(let relative) = location.root, relative.hasPrefix("Library/Caches/") {
+                                return false
+                            }
+                            return true
+                        }
+                        let result = scan(
+                            profile, home: home, policy: policy, ownerState: ownerState,
+                            seenTargets: &seen, locations: caches, cacheRule: rule)
+                        candidates += result.items.map(\.candidate)
+                        skipped.formUnion(result.skipped)
+                    }
+                }
+                return RuleScanResult(
+                    rule: rule, rootExists: !candidates.isEmpty || !skipped.isEmpty,
+                    candidates: candidates, skipped: skipped.sorted { $0.path < $1.path })
+            }
+        } catch {
+            return RuleScanResult(rule: rule, rootExists: false, candidates: [], skipped: [])
+        }
+    }
+
     private static func scanSynchronously(
         home: String, policy: ProtectionPolicy, ownerState: @Sendable (String) -> OwnerState,
-        progress: @Sendable (Int) -> Void
+        browsers: [Browser], progress: @Sendable (Int) -> Void
     ) -> BrowserDataScanResult {
         let home = normalize(home)
         var profiles: [BrowserDataProfile] = []
         var items: [BrowserDataItem] = []
         var skipped: [SkippedPath] = []
+        var issues: [Browser: [SkippedPath]] = [:]
         var seenTargets: Set<String> = []
 
-        for (index, browser) in Browser.allCases.enumerated() {
+        for (index, browser) in browsers.enumerated() {
             guard !Task.isCancelled else { break }
-            defer { progress(index + 1) }
+            let start = skipped.count
+            defer {
+                issues[browser] = Array(Set(skipped.dropFirst(start))).sorted { $0.path < $1.path }
+                progress(index + 1)
+            }
+            let discovered = discoverProfiles(for: browser, home: home)
             // Cache children follow the same browser-owned roots as System Junk. Scan once per
             // browser even when its profiles have been removed, never once for each profile.
             if let folder = browser.cacheFolder {
                 let root = join(home, folder)
                 switch readListing(at: root) {
                 case .success(let listing):
-                    let profile = BrowserDataProfile(
-                        browser: browser, path: root, name: browser.displayName, requiresFullDiskAccess: false)
+                    // Both Safari cache roots belong to the same profile. Other browsers can have
+                    // several profiles, so keep browser-wide caches separate from those profiles.
+                    let safariProfile = browser == .safari ? discovered.profiles.first : nil
+                    let profile =
+                        safariProfile
+                        ?? BrowserDataProfile(
+                            browser: browser, path: root, name: browser.displayName, requiresFullDiskAccess: false)
                     let cache = BrowserDataLocation(
-                        browser: browser, dataType: .caches, root: .profile, relativePaths: listing.entries.map(\.name))
+                        browser: browser, dataType: .caches, root: .home(folder),
+                        relativePaths: listing.entries.map(\.name))
                     let result = scan(
                         profile, home: home, policy: policy, ownerState: ownerState, seenTargets: &seenTargets,
                         locations: [cache])
@@ -389,12 +448,12 @@ public enum BrowserDataScanner {
                     if !isMissing(reason) { skipped.append(SkippedPath(path: root, reason: skipReason(reason))) }
                 }
             }
-            let discovered = discoverProfiles(for: browser, home: home)
             profiles.append(contentsOf: discovered.profiles)
             skipped.append(contentsOf: discovered.skipped)
             for profile in discovered.profiles {
                 let scanned = scan(
-                    profile, home: home, policy: policy, ownerState: ownerState, seenTargets: &seenTargets)
+                    profile, home: home, policy: policy, ownerState: ownerState, seenTargets: &seenTargets,
+                    locations: discovered.locations[profile.path])
                 items.append(contentsOf: scanned.items)
                 skipped.append(contentsOf: scanned.skipped)
             }
@@ -405,7 +464,7 @@ public enum BrowserDataScanner {
             if $0.path != $1.path { return $0.path < $1.path }
             return String(describing: $0.reason) < String(describing: $1.reason)
         }
-        return BrowserDataScanResult(profiles: profiles, groups: groups, skipped: uniqueSkipped)
+        return BrowserDataScanResult(profiles: profiles, groups: groups, skipped: uniqueSkipped, issues: issues)
     }
 
     // MARK: - Profile discovery
@@ -415,6 +474,7 @@ public enum BrowserDataScanner {
         case .chromium: discoverChromiumProfiles(for: browser, home: home)
         case .firefox: discoverFirefoxProfiles(for: browser, home: home)
         case .safari: discoverSafariProfiles(home: home)
+        case .detected: discoverAdditionalProfiles(browser, home: home)
         }
     }
 
@@ -423,11 +483,117 @@ public enum BrowserDataScanner {
         case .safari: .safari
         case .firefox, .zen: .firefox
         case .chrome, .edge, .brave, .arc, .vivaldi, .opera: .chromium
+        default: .detected
         }
     }
 
-    private static func discoverChromiumProfiles(for browser: Browser, home: String) -> DiscoveredProfiles {
-        guard let supportFolder = browser.supportFolder else { return DiscoveredProfiles() }
+    /// Never use an app's display name or a profile-supplied absolute path to choose a cleanup root.
+    private static func discoverAdditionalProfiles(_ browser: Browser, home: String) -> DiscoveredProfiles {
+        var result = DiscoveredProfiles()
+        let id = browser.bundleIdentifier
+        guard HelperService.isValidBundleID(id), id.contains(".") else { return result }
+        func listing(_ relative: String) -> [FileEntry]? {
+            let path = join(home, relative)
+            switch readListing(at: path) {
+            case .success(let directory): return directory.entries
+            case .failure(let error):
+                if !isMissing(error) { result.skipped.append(SkippedPath(path: path, reason: skipReason(error))) }
+                return nil
+            }
+        }
+        func add(_ profile: BrowserDataProfile, _ rows: [BrowserDataLocation]) {
+            guard result.locations[profile.path] == nil else { return }
+            result.profiles.append(profile)
+            result.locations[profile.path] = rows
+        }
+        func row(_ type: BrowserDataType, _ paths: [String], root: BrowserDataRoot = .profile) -> BrowserDataLocation {
+            BrowserDataLocation(browser: browser, dataType: type, root: root, relativePaths: paths)
+        }
+        if id == "org.ladybird.Ladybird" {
+            let root = "Library/Application Support/Ladybird/Profiles"
+            for entry in listing(root) ?? [] where entry.kind == .directory && !entry.isMountPoint {
+                // Ladybird.db also holds downloads and security policies. It must remain intact.
+                let suffixes = ["", "-wal", "-shm", "-journal"]
+                add(
+                    BrowserDataProfile(
+                        browser: browser, path: join(home, root + "/" + entry.name), name: entry.name,
+                        requiresFullDiskAccess: false),
+                    [
+                        row(.history, suffixes.map { "History.db" + $0 }),
+                        row(.sessions, suffixes.map { "Sessions.db" + $0 }),
+                    ])
+            }
+            return result
+        }
+        let roots: [String: String] = [
+            "company.thebrowser.dia": "Dia/User Data", "dev.serafim.fast": "Yab/Chromium",
+            "com.ardia.browser": "com.ardia.browser/Chromium", "org.torproject.torbrowser": "TorBrowser-Data/Browser",
+            "com.google.chrome.for.testing": "Google/Chrome for Testing",
+            "com.google.Chrome.canary": "Google/Chrome Canary",
+            "com.google.Chrome.beta": "Google/Chrome Beta", "org.chromium.Chromium": "Chromium",
+            "com.microsoft.edgemac.Beta": "Microsoft Edge Beta",
+            "com.brave.Browser.beta": "BraveSoftware/Brave-Browser-Beta",
+            "com.operasoftware.OperaGX": "com.operasoftware.OperaGX", "io.gitlab.librewolf-community": "LibreWolf",
+        ]
+        let libraries = ["Library", "Library/Containers/" + id + "/Data/Library"]
+        for library in libraries {
+            let base = library + "/Application Support/"
+            let folders = roots[id].map { [$0] } ?? [id, id + "/User Data", id + "/Chromium"]
+            for folder in folders {
+                let root = base + folder
+                guard let files = listing(root) else { continue }
+                let gecko = files.contains { $0.name == "profiles.ini" && $0.kind == .file }
+                guard gecko || files.contains(where: { $0.name == "Local State" && $0.kind == .file }) else { continue }
+                let found =
+                    gecko
+                    ? discoverFirefoxProfiles(for: browser, home: home, folder: root)
+                    : discoverChromiumProfiles(for: browser, home: home, folder: root)
+                result.skipped += found.skipped
+                for profile in found.profiles {
+                    var rows = gecko ? BrowserDataCatalog.gecko(browser) : BrowserDataCatalog.chromium(browser)
+                    let relative = String(profile.path.dropFirst(join(home, root).count + 1))
+                    guard isSafeRelativePath(relative) else { continue }
+                    let cache =
+                        id == "org.torproject.torbrowser"
+                        ? root + "/Caches/" + relative : library + "/Caches/" + folder + "/" + relative
+                    rows.append(
+                        row(
+                            .caches, gecko ? ["cache2", "startupCache"] : ["Cache", "Code Cache", "GPUCache"],
+                            root: .home(cache)))
+                    add(profile, rows)
+                }
+            }
+            let web = library + "/WebKit/" + id
+            let webRows = [
+                row(.siteData, ["Default", "LocalStorage", "IndexedDB", "Databases", "ServiceWorkers"]),
+                row(.caches, ["NetworkCache", "CacheStorage", "MediaCache"]), row(.history, ["SearchHistory"]),
+            ]
+            if listing(web + "/WebsiteData") != nil {
+                add(
+                    BrowserDataProfile(
+                        browser: browser, path: join(home, web + "/WebsiteData"), name: "WebKit",
+                        requiresFullDiskAccess: false),
+                    webRows + [
+                        row(.caches, ["WebKit/NetworkCache"], root: .home(library + "/Caches/" + id)),
+                        row(.cookies, [id + ".binarycookies"], root: .home(library + "/Cookies")),
+                    ])
+            }
+            let stores = web + "/WebsiteDataStore"
+            for store in listing(stores) ?? []
+            where store.kind == .directory && !store.isMountPoint && UUID(uuidString: store.name) != nil {
+                add(
+                    BrowserDataProfile(
+                        browser: browser, path: join(home, stores + "/" + store.name),
+                        name: "WebKit · " + String(store.name.prefix(8)), requiresFullDiskAccess: false), webRows)
+            }
+        }
+        return result
+    }
+
+    private static func discoverChromiumProfiles(for browser: Browser, home: String, folder: String? = nil)
+        -> DiscoveredProfiles
+    {
+        guard let supportFolder = folder ?? browser.supportFolder else { return DiscoveredProfiles() }
         let support = join(home, supportFolder)
         var result = DiscoveredProfiles()
         let listing: DirectoryListing
@@ -460,7 +626,11 @@ public enum BrowserDataScanner {
 
         let entries = Dictionary(listing.entries.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
         var names: Set<String> = Set(displayNames.keys)
-        for entry in listing.entries where isChromiumFallbackProfileName(entry.name) {
+        for entry in listing.entries
+        where isChromiumFallbackProfileName(entry.name)
+            || (browser.bundleIdentifier == "dev.serafim.fast" && entry.name.hasPrefix("space-")
+                && UUID(uuidString: String(entry.name.dropFirst(6))) != nil)
+        {
             names.insert(entry.name)
         }
         for name in names.sorted() {
@@ -501,8 +671,10 @@ public enum BrowserDataScanner {
         return !number.isEmpty && number.allSatisfy(\.isNumber)
     }
 
-    private static func discoverFirefoxProfiles(for browser: Browser, home: String) -> DiscoveredProfiles {
-        guard let supportFolder = browser.supportFolder else { return DiscoveredProfiles() }
+    private static func discoverFirefoxProfiles(for browser: Browser, home: String, folder: String? = nil)
+        -> DiscoveredProfiles
+    {
+        guard let supportFolder = folder ?? browser.supportFolder else { return DiscoveredProfiles() }
         let support = join(home, supportFolder)
         var result = DiscoveredProfiles()
         let listing: DirectoryListing
@@ -535,6 +707,7 @@ public enum BrowserDataScanner {
         var seen: Set<String> = []
         for values in parsed {
             guard let profilePath = firefoxProfilePath(values, support: support, home: home),
+                folder == nil || (try? PathPolicy.isStrictlyInside(profilePath, root: support)) == true,
                 seen.insert(profilePath).inserted
             else { continue }
             let name = values["name"].flatMap { $0.isEmpty ? nil : $0 } ?? (profilePath as NSString).lastPathComponent
@@ -655,7 +828,7 @@ public enum BrowserDataScanner {
     private static func scan(
         _ profile: BrowserDataProfile, home: String, policy: ProtectionPolicy,
         ownerState: @Sendable (String) -> OwnerState, seenTargets: inout Set<String>,
-        locations: [BrowserDataLocation]? = nil
+        locations: [BrowserDataLocation]? = nil, cacheRule: CleanupRule? = nil
     ) -> (items: [BrowserDataItem], skipped: [SkippedPath]) {
         var items: [BrowserDataItem] = []
         var skipped: [SkippedPath] = []
@@ -679,6 +852,7 @@ public enum BrowserDataScanner {
             }
 
             for relative in location.relativePaths {
+                if cacheRule != nil && (location.dataType != .caches || relative == "CacheStorage") { continue }
                 if Task.isCancelled { break }
                 let target = join(root, relative)
                 guard !seenTargets.contains(target) else { continue }
@@ -708,14 +882,16 @@ public enum BrowserDataScanner {
                         of: entry, at: target, browser: profile.browser, policy: policy, ownerState: ownerState,
                         measurement: measurement)
                     let candidate = CleanupCandidate(
-                        ruleID: "browserData.\(profile.browser.rawValue).\(location.dataType.rawValue)",
+                        ruleID: cacheRule?.id
+                            ?? "browserData.\(profile.browser.rawValue).\(location.dataType.rawValue)",
                         name: entry.name, path: target, ruleRoot: root, kind: entry.kind,
                         logicalSize: measurement?.logical ?? entry.size.logical,
                         allocatedSize: measurement?.allocated ?? entry.size.allocated,
                         reclaimableSize: measurement?.reclaimable
                             ?? (entry.linkCount > 1 ? 0 : entry.size.freedIfDeleted),
                         modificationDate: entry.modificationDate, snapshot: FileSnapshot(entry),
-                        ownerBundleID: profile.browser.bundleIdentifier, status: status, risk: .review)
+                        ownerBundleID: profile.browser.bundleIdentifier, status: status,
+                        risk: cacheRule?.risk ?? .review)
                     items.append(BrowserDataItem(profile: profile, location: location, candidate: candidate))
                 }
             }
@@ -727,14 +903,18 @@ public enum BrowserDataScanner {
         of entry: FileEntry, at path: String, browser: Browser, policy: ProtectionPolicy,
         ownerState: @Sendable (String) -> OwnerState, measurement: DirectoryMeasurement?
     ) -> CandidateStatus {
-        if let reason = policy.protection(for: path) { return .protected(reason) }
-        if let reason = measurement?.protectedReason { return .protected(reason) }
-        if entry.flags & DeletionGate.protectiveFlags != 0 || measurement?.hasProtectiveFlags == true
+        if let reason = policy.reviewProtection(for: path) { return .protected(reason) }
+        if let measurement, !measurement.hasCleanableFile, let reason = measurement.protectedReason {
+            return .protected(reason)
+        }
+        if entry.flags & DeletionGate.protectiveFlags != 0
+            || (measurement?.hasProtectiveFlags == true && measurement?.hasCleanableFile == false)
             || measurement?.hasUnsafeContent == true || !isRemovableByCurrentUser(entry, at: path)
         {
             return .systemManaged
         }
         if ownerState(browser.bundleIdentifier) != .notRunning { return .inUse }
+        if browser == .safari, entry.kind == .file, SafariStore.isBusy(path) { return .inUse }
         return .available
     }
 
@@ -785,10 +965,14 @@ public enum BrowserDataScanner {
                 return
             }
             let childPath = join(path, entry.name)
-            if let reason = ProtectionPolicy.protection(forName: entry.name), measurement.protectedReason == nil {
-                measurement.protectedReason = reason
+            if let reason = ProtectionPolicy.protection(forName: entry.name) {
+                measurement.protectedReason = measurement.protectedReason ?? reason
+                continue
             }
-            if entry.flags & DeletionGate.protectiveFlags != 0 { measurement.hasProtectiveFlags = true }
+            if entry.flags & DeletionGate.protectiveFlags != 0 {
+                measurement.hasProtectiveFlags = true
+                continue
+            }
             switch entry.kind {
             case .directory:
                 if entry.isMountPoint || entry.identity.device != device {
@@ -803,6 +987,7 @@ public enum BrowserDataScanner {
                     measurement.skipped.append(SkippedPath(path: childPath, reason: StorageScanner.reason(for: error)))
                 }
             case .file, .symlink, .other:
+                measurement.hasCleanableFile = true
                 measurement.logical += entry.size.logical
                 measurement.allocated += entry.size.allocated
                 measurement.reclaimable += entry.linkCount > 1 ? 0 : entry.size.freedIfDeleted

@@ -219,6 +219,6 @@ struct HelperServiceTests {
         #expect(rule["shared"] as? Bool == false)
         #expect(rule["group"] as? String == "admin")
         #expect(rule["authenticate-user"] as? Bool == true)
-        #expect(HelperIdentity.protocolVersion == 3)
+        #expect(HelperIdentity.protocolVersion == 4)
     }
 }

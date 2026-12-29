@@ -20,12 +20,13 @@ struct RuleCatalogTests {
             let root = rule.root.path(home: home)
             let samples: [String] =
                 switch rule.selection {
+                case .browserProfileCaches: [root + "/Application Support/Google/Chrome/Default/Cache"]
                 case .temporaryXcodeCaches: [root + "/sample/CompilationCache.noindex"]
                 case .children: [root + "/com.vendor.sample"]
                 case .named(let names): names.map { root + "/" + $0 }
                 case .files(let extensions, _, _): extensions.map { root + "/sample." + $0 }
                 case .matchingFiles: [root + "/sample.log"]
-                case .projectArtifacts(let kinds, _, _): kinds.map { root + "/project/" + $0.folder }
+                case .projectArtifacts(let kinds, _, _, _): kinds.map { root + "/project/" + $0.folder }
                 case .emptyFolders: [root + "/sample"]
                 }
             for sample in samples {
@@ -148,7 +149,7 @@ struct RuleCatalogTests {
         #expect(rule.id == "trash.volume./Volumes/Backup")
         #expect(rule.category == .trash)
         #expect(rule.root.path(home: home) == "/Volumes/Backup/.Trashes/501")
-        #expect(rule.selection == .children())
+        #expect(rule.selection == .children(excluding: [".DS_Store", ".localized"]))
         #expect(rule.action == .removePermanently)
         #expect(rule.risk == .review)
         #expect(rule.ownership == .none)

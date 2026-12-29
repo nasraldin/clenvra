@@ -61,6 +61,8 @@ public final class AppsSession {
     public struct BundleItem: Sendable, Hashable {
         public let path: String
         public let snapshot: FileSnapshot
+        /// Advisory only. The executor still tries the reviewed operation as the current user first.
+        public let mayNeedHelper: Bool
         public let allocatedSize: Int64
         public let reclaimableSize: Int64
     }
@@ -379,7 +381,12 @@ public final class AppsSession {
             let aggregate = try? await StorageScanner.scan(root: path, executor: executor).aggregate(at: path)
         else { return nil }
         return BundleItem(
-            path: path, snapshot: snapshot, allocatedSize: aggregate.allocated,
+            path: path, snapshot: snapshot,
+            mayNeedHelper: !FileManager.default.isWritableFile(atPath: path)
+                && systemAllowlist.helperItem(
+                    path: path, expected: snapshot, owner: nil, freedBytes: aggregate.reclaimable,
+                    section: .applications) != nil,
+            allocatedSize: aggregate.allocated,
             reclaimableSize: aggregate.reclaimable)
     }
 
@@ -407,9 +414,8 @@ public final class AppsSession {
     /// Whether the privileged helper is installed and answering; system leftovers can be selected only then.
     public var helperAvailable = false
 
-    /// Items that can be removed: the user's own files, or system files the helper accepts; nothing protected inside.
+    /// Protected descendants are kept by the executor. The enclosing folder remains opt-in.
     public func isSelectable(_ item: OwnedItem) -> Bool {
-        guard !item.containsProtectedItem else { return false }
         return item.handling == .removable || helperItem(for: item, owner: nil) != nil
     }
 
@@ -487,12 +493,38 @@ public final class AppsSession {
         return summary
     }
 
+    static func bundleFailure(_ results: [DeletionResult]) -> SkipReason {
+        switch results.first?.outcome {
+        case .failed(EACCES), .failed(EPERM), .skipped(.permissionDenied): .permissionDenied
+        case .skipped(.inUse): .running
+        case .skipped(.pathChanged), .skipped(.changedSinceScan), .skipped(.notFound): .changed
+        default: .removalFailed
+        }
+    }
+
+    /// Retry only a denied bundle move, with the exact reviewed identity and the helper's own allowlist.
+    func removeBundle(_ bundle: DeletionItem, mode: DeletionMode, dryRun: Bool, operationID: UUID) async
+        -> [DeletionResult]
+    {
+        let results = await deleter.run(
+            [bundle], mode: mode, dryRun: dryRun, operationID: operationID, allowPartial: false)
+        guard !dryRun, case .failed(let code)? = results.first?.outcome, code == EACCES || code == EPERM,
+            helperAvailable,
+            let system = systemAllowlist.helperItem(
+                path: bundle.path, expected: bundle.expected, owner: nil, freedBytes: bundle.freedBytes,
+                section: .applications)
+        else { return results }
+        return await removeThroughHelper(
+            [system], mode: mode == .irreversible ? .irreversible : .moveToTrash, dryRun: false,
+            operationID: operationID)
+    }
+
     /// The bundle first and, only if it went, the owned items; the same path for one app and for several.
     private func remove(
         bundle: DeletionItem, owned: [DeletionItem], system: [DeletionItem], mode: DeletionMode, dryRun: Bool,
         operationID: UUID
     ) async -> (results: [DeletionResult], bundleDone: Bool) {
-        var results = await deleter.run([bundle], mode: mode, dryRun: dryRun, operationID: operationID)
+        var results = await removeBundle(bundle, mode: mode, dryRun: dryRun, operationID: operationID)
         let bundleDone = results.contains { result in
             switch result.outcome {
             case .movedToTrash, .removedPermanently, .wouldDelete: true
@@ -534,8 +566,9 @@ public final class AppsSession {
         let isLaunchItem = { (item: DeletionItem) in
             ["LaunchDaemons", "LaunchAgents"].contains((item.ruleRoot as NSString).lastPathComponent)
         }
-        var results: [DeletionResult] = []
-        let files = items.filter { !isLaunchItem($0) }
+        let plan = await deleter.partition(items.filter { !isLaunchItem($0) })
+        var results = plan.kept
+        let files = plan.items
         if !files.isEmpty {
             let request = HelperRequest(
                 operationID: operationID, mode: dryRun ? .dryRun : mode, items: files, ownerBundlePaths: [:])
@@ -701,6 +734,8 @@ extension AppsSession {
         case protected
         /// The bundle moved, vanished or changed since it was listed, so the deletion gate refused it.
         case changed
+        case permissionDenied
+        case removalFailed
         /// Its backup could not be made, so nothing of it was removed.
         case backupFailed(String)
         /// `brew uninstall` failed (with its last error line), so nothing else of it was removed.
@@ -802,7 +837,7 @@ extension AppsSession {
                 result.removed.append(app.name)
                 removedIDs.insert(app.id)
             } else {
-                result.skipped.append((app.name, .changed))
+                result.skipped.append((app.name, Self.bundleFailure(results)))
             }
         }
         isWorking = false
@@ -828,7 +863,7 @@ extension AppsSession {
             path: path, ruleRoot: (path as NSString).deletingLastPathComponent, expected: backup.snapshot,
             ownerBundleID: nil, freedBytes: backup.archiveBytes, section: .applications)
         isWorking = true
-        let results = await deleter.run([item], mode: mode)
+        let results = await deleter.run([item], mode: mode, allowPartial: false)
         isWorking = false
         return CleanupSummary(results: results)
     }

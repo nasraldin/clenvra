@@ -258,11 +258,12 @@ struct RecentItemsView: View {
         isWorking = true
         Task {
             let message: LocalizedStringResource
+            var report: OperationFeedback.Report?
             var status = OperationFeedback.Status.success
             if page == .mac {
                 for list in RecentList.allCases { session.setSelected(chosen.contains(list.rawValue), list: list) }
                 let includesFinder = chosen.contains(RecentList.finderFolders.rawValue)
-                let failed = await session.clearSelectedLists()
+                let failed = await feedback.removing("Clearing recent items…") { await session.clearSelectedLists() }
                 if !failed.isEmpty { status = failed.count == chosen.count ? .failure : .partial }
                 if failed.isEmpty, includesFinder, !session.names(in: .finderFolders).isEmpty {
                     message = "Cleared. Finder reopened its windows, so their folders are listed again."
@@ -274,9 +275,12 @@ struct RecentItemsView: View {
                 }
             } else {
                 session.setSelectedApps(chosen)
-                let summary = await session.clearSelectedApps(mode: mode)
+                let summary = await feedback.removing("Clearing recent items…") {
+                    await session.clearSelectedApps(mode: mode)
+                }
                 let kept = summary.problems.count
                 if kept > 0 {
+                    report = .cleanup(summary)
                     status = summary.movedToTrashCount + summary.removedPermanentlyCount == 0 ? .failure : .partial
                     message = "\(kept) lists were kept, because their app is open or the list changed."
                 } else if !session.listServiceRestarted {
@@ -289,7 +293,7 @@ struct RecentItemsView: View {
                         ? "The lists are empty now." : "Cleared. The lists are in the Trash, so you can put them back."
                 }
             }
-            feedback.show(status, section.title, String(localized: message))
+            feedback.show(status, section.title, String(localized: message), report: report)
             checked = []
             refreshOpenApps()
             rebuildRows()

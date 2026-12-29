@@ -7,7 +7,9 @@ import SwiftUI
 enum OverviewSearchIndex {
     static func entries(environment: AppEnvironment, volumes: [Volume]) -> [SearchEntry] {
         var entries = dashboardEntries
-        entries += AppSection.allCases.filter { $0 != .overview }.map(pageEntry)
+        entries += AppSection.allCases.filter { $0 != .overview }.map {
+            pageEntry($0, browsers: environment.browserDataSession.browsers)
+        }
 
         let apps = environment.installedApps.isEmpty ? environment.appsSession.apps : environment.installedApps
         entries += apps.map {
@@ -101,9 +103,10 @@ enum OverviewSearchIndex {
 
     /// A page: its name in the app's language, plus its English name and plain words people search for, so the
     /// page is found either way.
-    private static func pageEntry(_ section: AppSection) -> SearchEntry {
+    private static func pageEntry(_ section: AppSection, browsers: [Browser]) -> SearchEntry {
         let title = String(localized: section.title)
         var keywords = keywords(for: section)
+        if section == .browserData { keywords += browsers.map(\.displayName) }
         keywords.append(String(localized: section.shortTitle))
         keywords.append(englishTitle(section))
         return SearchEntry(
@@ -119,12 +122,13 @@ enum OverviewSearchIndex {
     private static func keywords(for section: AppSection) -> [String] {
         switch section {
         case .overview: []
+        case .smartClean: ["recommended", "clean", "cache", "free space", "تنظيف"]
         case .cleanup: ["cache", "caches", "junk", "logs", "crash reports", "installers"]
         case .browserData:
             [
                 "browser", "cookies", "browsing history", "site data", "browser caches", "ملفات تعريف الارتباط",
                 "سجل التصفح",
-            ] + Browser.allCases.map(\.displayName)
+            ]
         case .developer: ["xcode", "derived data", "simulator", "build", "node_modules", "package cache", "junk"]
         case .virtualMachines:
             [

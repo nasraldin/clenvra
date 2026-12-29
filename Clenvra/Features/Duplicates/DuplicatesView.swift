@@ -10,7 +10,9 @@ struct DuplicatesView: View {
         await session.scan()
         feedback.scan(
             .duplicates, count: session.groups.reduce(0) { $0 + $1.files.count }, bytes: session.markedBytes,
-            skipped: session.unreadableCount, cancelled: !session.lastScanWasComplete)
+            skipped: session.skipped.sorted { $0.key < $1.key }.map {
+                ScanIssue(SkippedPath(path: $0.key, reason: .error($0.value)))
+            }, cancelled: !session.lastScanWasComplete)
     }
     @State private var session: DuplicatesSession
     @State private var isShowingOptions = false
@@ -54,7 +56,7 @@ struct DuplicatesView: View {
             .workspaceSheet(isPresented: $isConfirming) {
                 ConfirmCleanupSheet(paths: session.marked, bytes: session.markedBytes, symbol: "doc.on.doc") { mode in
                     isConfirming = false
-                    Task { feedback.cleanup(await session.moveMarkedToTrash(mode: mode)) }
+                    Task { feedback.cleanup(await feedback.removing { await session.moveMarkedToTrash(mode: mode) }) }
                 }
             }
             .quickLookPreview($previewURL)

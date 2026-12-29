@@ -206,12 +206,19 @@ struct CleanupResultSheet: View {
             if isPreview {
                 WorkspaceSheetHeading(
                     title: Text("Preview: \(summary.wouldRemoveCount) items can be removed"), symbol: "eye")
+                if !summary.previewCommands.isEmpty {
+                    ScrollView {
+                        Text(verbatim: summary.previewCommands.joined(separator: "\n")).font(.callout.monospaced())
+                    }.frame(maxHeight: 115)
+                }
                 Text("Nothing was changed.")
                     .foregroundStyle(.secondary)
             } else {
                 if summary.movedToTrashCount > 0 {
                     WorkspaceSheetHeading(
                         title: Text("Moved \(summary.movedToTrashCount) items to the Trash"), symbol: "trash")
+                } else if summary.removedPermanentlyCount == 0 && !summary.commands.isEmpty {
+                    WorkspaceSheetHeading(title: Text("Developer Tools"), symbol: "terminal")
                 } else if summary.removedPermanentlyCount == 0 {
                     WorkspaceSheetHeading(title: Text("Nothing was changed."), symbol: "info.circle")
                 }
@@ -235,14 +242,25 @@ struct CleanupResultSheet: View {
                 }
             }
 
+            if !summary.commands.isEmpty {
+                ScrollView {
+                    VStack(alignment: .leading) {
+                        ForEach(summary.commands.indices, id: \.self) { index in
+                            let run = summary.commands[index]
+                            Label(
+                                run.command,
+                                systemImage: run.succeeded ? "checkmark.circle" : "exclamationmark.triangle"
+                            )
+                            .foregroundStyle(run.succeeded ? Color.green : Color.orange)
+                        }
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }.frame(maxHeight: 115)
+            }
             if !summary.problems.isEmpty {
                 Text("\(summary.problems.count) items were skipped")
                     .font(.headline)
                 List(summary.problems, id: \.path) { problem in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(problem.reason.explanation)
-                        PathText(path: problem.path)
-                    }
+                    CleanupProblemRow(problem: problem)
                 }.workspaceScrolling(.native)
                     .frame(minHeight: 120, maxHeight: 260)
             }
@@ -271,14 +289,32 @@ struct CleanupResultSheet: View {
     }
 }
 
+struct CleanupProblemRow: View {
+    let problem: CleanupSummary.Problem
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(problem.reason.explanation)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: problem.path)
+                .font(.callout).foregroundStyle(Color.supportingText)
+                .environment(\.layoutDirection, .leftToRight)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .textSelection(.enabled)
+        .padding(.vertical, 5)
+    }
+}
+
 extension ActivityRecord.Outcome {
     /// Plain-language reason shown next to a skipped or failed item.
     var explanation: LocalizedStringResource {
         switch self {
         case .skipped(let refusal): refusal.explanation
-        case .failed: "macOS could not move this item."
+        case .failed(EACCES), .failed(EPERM): "macOS denied permission to remove this item."
+        case .failed(let code): "macOS reported an error (\(Int(code)))."
         case .anomaly: "The item in the Trash was not the one checked, so the cleanup was stopped."
-        case .notAttempted: "Not attempted because the cleanup was stopped."
+        case .notAttempted: "Left in place because an earlier step did not finish."
         case .intent, .movedToTrash, .removedPermanently, .wouldDelete, .restored: "Done."
         }
     }
@@ -291,13 +327,20 @@ extension SafetyRefusal {
         case .pathChanged: "A folder on the way to this item changed."
         case .notFound: "It no longer exists."
         case .permissionDenied: "macOS did not allow access."
-        case .protected, .containsProtectedItem: "It is protected or contains protected items."
+        case .protected(.secret), .containsProtectedItem(.secret):
+            "Kept because a file or folder name indicates a possible key, certificate or credential."
+        case .protected(.excluded): "Kept because it is in your exclusions."
+        case .protected(.system), .protected(.homeRoot): "Kept because this is a system or home folder."
+        case .protected(.userData), .containsProtectedItem(.userData): "Kept to protect personal data."
+        case .protected(.custom): "Kept because this app or location is protected."
+        case .protected(.invalid): "This location is not allowed."
+        case .containsProtectedItem: "It is protected or contains protected items."
         case .changedSinceScan: "It changed after you reviewed it."
         case .differentVolume: "It is on another disk."
         case .flagged: "It is locked or protected by macOS."
         case .inUse: "The app that uses it is open."
         case .programStillInstalled: "Its program is still installed, so it is not left over."
-        case .ioError: "macOS reported an error."
+        case .ioError(let code): "macOS reported an error (\(Int(code)))."
         }
     }
 }

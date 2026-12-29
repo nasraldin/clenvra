@@ -34,6 +34,15 @@ final class AppEnvironment {
     private(set) var toolSession: ToolStorageSession?
 
     let virtualMachinesSession = VirtualMachinesSession()
+    @ObservationIgnored private(set) lazy var smartCleanSession: CleanupSession = {
+        let state: @Sendable (String) -> OwnerState = { [ownership] in ownership.browserState(of: $0) }
+        return CleanupSession(
+            rules: RuleCatalog.smartClean(), section: .cleanup, home: home, policy: policy,
+            ownerState: state, deleter: makeDeleter(ownerState: state), recommendOnlyReclaimable: true,
+            extraRules: {
+                [RuleCatalog.profileCaches(installed: BrowserInventory.installed())] + OtherDriveTrash.rules()
+            })
+    }()
     @ObservationIgnored private(set) lazy var cleanupSession = makeSession(for: .cleanup)
     @ObservationIgnored private(set) lazy var developerSession = makeSession(for: .developer)
     @ObservationIgnored private(set) lazy var storageSession = StorageView.makeSession(environment: self)
@@ -122,6 +131,15 @@ final class AppEnvironment {
     func prepareTools() async {
         let runner = ProcessCommandRunner()
         let searchPath = await ToolLocator.resolveLoginPath(runner: runner)
+        let stores: Set<String> = [
+            "npm", "pnpm", "yarn", "bun", "homebrew", "uv", "pip", "cocoapods", "swiftpm", "nuget", "go-build",
+            "colima-cache",
+        ]
+        let smartTools = ToolStorageSession(
+            adapters: ToolAdapters.standard.filter { stores.contains($0.id) },
+            locator: ToolLocator(searchPath: searchPath + ToolLocator.fallbackSearchPath), runner: runner, home: home,
+            log: activityLog)
+        smartCleanSession.configureSmartTools(smartTools, policy: policyProvider)
         toolSession = ToolStorageSession(
             locator: ToolLocator(searchPath: searchPath + ToolLocator.fallbackSearchPath), runner: runner, home: home,
             log: activityLog)
@@ -136,12 +154,18 @@ final class AppEnvironment {
         try? apply(updated)
     }
 
+    private var helperProbe = UUID()
+    private(set) var updatingHelper = false
+
     func refreshHelper() async {
-        let version = try? await helper.protocolVersion()
+        let probe = UUID()
+        helperProbe = probe
+        let installed = SMAppService.daemon(plistName: HelperIdentity.daemonPlistName).status == .enabled
+        let version = installed ? try? await helper.protocolVersion() : nil
+        guard helperProbe == probe else { return }
         let available = version == HelperIdentity.protocolVersion
         // Installed but not answering also needs reinstalling: after the app is replaced by a new build, launchd can
         // keep failing to start the registered helper (exit 78) until it is unregistered and registered again.
-        let installed = SMAppService.daemon(plistName: HelperIdentity.daemonPlistName).status == .enabled
         helperNeedsUpdate = !available && (version != nil || installed)
         helperAvailable = available
         cleanupSession.helperAvailable = available
@@ -154,16 +178,24 @@ final class AppEnvironment {
     /// Replaces an out-of-date helper with this version's: removes it, then installs it again. macOS may ask for
     /// approval in Login Items Settings, which is opened when needed. `false` when macOS refused.
     func updateHelper() async -> Bool {
+        guard !updatingHelper else { return false }
+        updatingHelper = true
+        defer { updatingHelper = false }
         let service = SMAppService.daemon(plistName: HelperIdentity.daemonPlistName)
-        try? await service.unregister()
         do {
-            try service.register()
+            if service.status == .enabled { try await service.unregister() }
+            if service.status != .requiresApproval { try service.register() }
         } catch  where service.status != .requiresApproval {
-            return false
+            await refreshHelper()
+            return helperAvailable
         } catch {}
-        if service.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
+        if service.status == .requiresApproval {
+            SMAppService.openSystemSettingsLoginItems()
+            await refreshHelper()
+            return true
+        }
         await refreshHelper()
-        return true
+        return helperAvailable
     }
 
     /// Cleanup's rules: the catalog, the system rules (through the helper) and the user's own review-only rules.
@@ -176,7 +208,7 @@ final class AppEnvironment {
         let rules =
             section == .cleanup ? cleanupRules : RuleCatalog.standard.filter { $0.category.isDeveloper }
         let policy = policy
-        let ownerState: @Sendable (String) -> OwnerState = { [ownership] in ownership.state(of: $0) }
+        let ownerState: @Sendable (String) -> OwnerState = { [ownership] in ownership.browserState(of: $0) }
         var extraRules: @Sendable () -> [CleanupRule] = { [] }
         if section == .cleanup { extraRules = OtherDriveTrash.rules }
         return CleanupSession(
@@ -186,9 +218,10 @@ final class AppEnvironment {
     }
 
     private func makeBrowserDataSession() -> BrowserDataSession {
-        let ownerState: @Sendable (String) -> OwnerState = { [ownership] in ownership.state(of: $0) }
+        let ownerState: @Sendable (String) -> OwnerState = { [ownership] in ownership.browserState(of: $0) }
         return BrowserDataSession(
-            home: home, policy: policy, ownerState: ownerState, deleter: makeDeleter(ownerState: ownerState))
+            home: home, policy: policy, ownerState: ownerState, deleter: makeDeleter(ownerState: ownerState),
+            inventory: BrowserInventory.installed)
     }
 
     private static func canonicalHome() -> String {
@@ -219,6 +252,19 @@ nonisolated final class OwnershipProvider: Sendable {
     /// Where an app with this bundle identifier is installed, so the helper can check it is not running.
     func bundlePath(of bundleIdentifier: String) -> String? {
         paths.withLock { $0[bundleIdentifier] }
+    }
+
+    func invalidateProcesses() {
+        activity.withLock { $0 }?.invalidate()
+    }
+
+    func browserState(of id: String) -> OwnerState {
+        if id == Browser.safari.bundleIdentifier,
+            NSRunningApplication.runningApplications(withBundleIdentifier: id).contains(where: { !$0.isTerminated })
+        {
+            return .running
+        }
+        return activity.withLock { $0 }?.browserState(of: id) ?? .unknown
     }
 
     func state(of bundleIdentifier: String) -> OwnerState {

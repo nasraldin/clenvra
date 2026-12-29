@@ -83,6 +83,20 @@ struct StorageSessionTests {
 
     // MARK: - Targets
 
+    @Test("Space Map removes eligible branches and reports a retained credential by path")
+    func partialSelection() async throws {
+        let session = session()
+        await session.scan()
+        session.setSelection([path("Projects")])
+        let summary = await session.moveSelectionToTrash()
+        #expect(summary.movedToTrashCount == 3)
+        #expect(summary.problems.map(\.path) == [path("Projects/.env")])
+        #expect(summary.problems.first?.reason == .skipped(.protected(.secret)))
+        #expect(FileManager.default.fileExists(atPath: path("Projects/.env")))
+        #expect(!FileManager.default.fileExists(atPath: path("Projects/big")))
+        #expect(!FileManager.default.fileExists(atPath: path("Projects/small")))
+    }
+
     @Test("targets are the home folder, the startup volume's data volume and external volumes at their mount point")
     func targets() async {
         let session = session(volumes: [
@@ -270,7 +284,7 @@ struct StorageSessionTests {
         #expect(session.screenshotsPath == path("Desktop"))
         #expect(
             Set(session.clutter.map(\.item.name)) == [
-                "Installer.dmg", "photos.zip", "Screenshot 2026-01-01 at 10.00.00.png",
+                "Unpacked", "Installer.dmg", "photos.zip", "Screenshot 2026-01-01 at 10.00.00.png",
                 "Screenshot 2026-02-01 at 09.00.00.png", "Screen Recording 2026-02-01 at 09.05.00.mov",
                 "لقطة شاشة 2026-02-02.png",
             ])
@@ -278,13 +292,84 @@ struct StorageSessionTests {
         #expect(session.clutter.allSatisfy { $0.item.isSelectable })
 
         let byKind = session.clutterGroups(by: .kind)
-        #expect(byKind.map(\.key) == [.kind(.screenshot), .kind(.screenRecording), .kind(.installer), .kind(.archive)])
+        #expect(
+            byKind.map(\.key) == [
+                .kind(.screenshot), .kind(.screenRecording), .kind(.installer), .kind(.archive), .kind(.folder),
+            ])
         #expect(byKind[0].items.count == 3)
         #expect(byKind[0].totalBytes > 0)
 
         let byAge = session.clutterGroups(by: .age)
         #expect(byAge.map(\.key) == [.age(.thisWeek), .age(.older)])
         #expect(byAge[1].items.map(\.item.name) == ["photos.zip"])
+    }
+
+    @Test("Downloads measures folders without double listing their contents and includes hidden user files")
+    func downloadFolders() async throws {
+        try fixture.file("Downloads/Unpacked/sub/blob", bytes: 120_000)
+        try fixture.file("Downloads/.personal", bytes: 123)
+        let session = session()
+        session.list = .clutter
+        await session.loadClutter()
+        let folder = try #require(session.clutter.first { $0.kind == .folder })
+        #expect(folder.item.fileCount == 1)
+        #expect(folder.item.logicalSize >= 120_000)
+        #expect(!session.clutter.contains { $0.item.name == "blob" })
+        #expect(session.clutter.contains { $0.item.name == ".personal" })
+        #expect(session.selection.isEmpty)
+        session.setSelection([folder.item.path])
+        let summary = await session.moveSelectionToTrash()
+        #expect(summary.movedToTrashCount == 1)
+        #expect(!session.clutter.contains { $0.kind == .folder })
+    }
+
+    @Test("Nested Downloads selection keeps the parent and siblings", arguments: [false, true])
+    func nestedDownloads(permanent: Bool) async throws {
+        let folder = path("Downloads/Unpacked")
+        let sub = folder + "/sub"
+        let target = sub + "/remove.txt"
+        try fixture.file("Downloads/Unpacked/sub/remove.txt", bytes: 18_000)
+        try fixture.file("Downloads/Unpacked/sub/keep.txt", bytes: 24_000)
+        try fixture.file("Downloads/Unpacked/sub/key.pem", bytes: 128)
+        let session = session()
+        session.list = .clutter
+        session.clutterSource = .downloads
+        await session.loadClutter()
+        #expect(session.downloadChildren.isEmpty)
+        await session.expandDownload(folder)
+        await session.expandDownload(sub)
+        let child = try #require(session.downloadChildren[sub]?.first { $0.id == target })
+        #expect(session.selection.isEmpty)
+        session.toggleChecked(folder)
+        session.toggleChecked(target)
+        session.toggleChecked(sub + "/key.pem")
+        #expect(session.selection == [target])
+        #expect(session.selectedBytes == child.item.reclaimableSize)
+        session.toggleChecked(sub)
+        #expect(session.selection == [sub])
+        session.toggleChecked(target)
+        session.collapseDownload(folder)
+        await session.expandDownload(folder)
+        #expect(session.selection == [target])
+        let result = await session.moveSelectionToTrash(mode: permanent ? .irreversible : .moveToTrash)
+        #expect(result.movedToTrashCount + result.removedPermanentlyCount == 1)
+        #expect(!FileManager.default.fileExists(atPath: target))
+        #expect(FileManager.default.fileExists(atPath: sub + "/keep.txt"))
+        #expect(FileManager.default.fileExists(atPath: sub + "/key.pem"))
+        #expect(session.downloadChildren[sub]?.count == 2)
+        #expect(session.selection.isEmpty)
+    }
+
+    @Test("Downloads expansion rejects folders replaced with links")
+    func replacedDownload() async throws {
+        let session = session()
+        await session.loadClutter()
+        let folder = path("Downloads/Unpacked")
+        try FileManager.default.moveItem(atPath: folder, toPath: folder + "-old")
+        try fixture.symlink("Downloads/Unpacked", to: path("Desktop"))
+        await session.expandDownload(folder)
+        #expect(session.downloadChildren[folder]?.isEmpty == true)
+        #expect(session.downloadIssues.contains { $0.path == folder })
     }
 
     @Test("Downloads can be narrowed by age and by size before grouping (F7)")
@@ -295,10 +380,10 @@ struct StorageSessionTests {
             Set(session.clutterGroups(by: .kind, filter: filter).flatMap(\.items).map(\.item.name))
         }
 
-        #expect(names(ClutterFilter()).count == 6)
+        #expect(names(ClutterFilter()).count == 7)
         #expect(names(ClutterFilter(modifiedBefore: now.addingTimeInterval(-30 * 86_400))) == ["photos.zip"])
         let lastWeek = names(ClutterFilter(modifiedAfter: now.addingTimeInterval(-7 * 86_400)))
-        #expect(lastWeek.count == 5 && !lastWeek.contains("photos.zip"))
+        #expect(lastWeek.count == 6 && !lastWeek.contains("photos.zip"))
         #expect(names(ClutterFilter(minimumBytes: 6_000)) == ["Installer.dmg"])
         // A custom range: older than a week but newer than two years.
         #expect(
@@ -317,7 +402,9 @@ struct StorageSessionTests {
                 session.clutterGroups(by: .kind, filter: ClutterFilter(source: source)).flatMap(\.items).map(
                     \.item.name))
         }
-        let downloads: Set<String> = ["Installer.dmg", "photos.zip", "Screenshot 2026-01-01 at 10.00.00.png"]
+        let downloads: Set<String> = [
+            "Unpacked", "Installer.dmg", "photos.zip", "Screenshot 2026-01-01 at 10.00.00.png",
+        ]
         let screenshots: Set<String> = [
             "Screenshot 2026-02-01 at 09.00.00.png", "Screen Recording 2026-02-01 at 09.05.00.mov",
             "لقطة شاشة 2026-02-02.png",
@@ -342,7 +429,7 @@ struct StorageSessionTests {
         #expect(names("Desktop").contains("Screenshot 2026-02-01 at 09.00.00.png"))
         #expect(!names("Desktop").contains("Installer.dmg"))
         #expect(names("nothing like this").isEmpty)
-        #expect(names("").count == 6)
+        #expect(names("").count == 7)
     }
 
     @Test("the selection holds only files of the visible tab, and switching tabs clears it")
@@ -418,7 +505,7 @@ struct StorageSessionTests {
         // The three middle groups each hold one block-sized file, so they tie and fall back to host order.
         #expect(Set(groups[1...3].map(\.totalBytes)).count == 1)
         #expect(groups[0].totalBytes > groups[1].totalBytes)
-        #expect(groups.last?.items.count == 4)
+        #expect(groups.last?.items.count == 5)
         #expect(groups.last.map { $0.totalBytes > groups[0].totalBytes } == true)
         #expect(groups.flatMap(\.items).count == session.clutter.count)
     }
@@ -603,7 +690,7 @@ struct StorageSessionTests {
 
         #expect(summary.movedToTrashCount == 2)
         #expect(!session.clutter.contains { $0.item.name == "Installer.dmg" })
-        #expect(session.clutter.count == 4)
+        #expect(session.clutter.count == 5)
         #expect(session.snapshot == nil)
     }
 }

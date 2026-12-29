@@ -27,6 +27,16 @@
     "%@" : {
       "shouldTranslate" : false
     },
+    "%@\n\nClenvra will unload these services and check again. System services affect all users and require administrator approval. Nothing will be deleted." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@\n\nسيوقف Clenvra هذه الخدمات ويعيد التحقق. يؤثر إيقاف خدمات النظام في جميع المستخدمين ويتطلب موافقة المسؤول. لن يُحذف أي شيء."
+          }
+        }
+      }
+    },
     "%@ · older than %lld days" : {
       "localizations" : {
         "ar" : {
@@ -199,16 +209,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "%@/ث"
-          }
-        }
-      }
-    },
-    "1 app" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تطبيق واحد"
           }
         }
       }
@@ -2213,6 +2213,16 @@
         }
       }
     },
+    "1 app" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تطبيق واحد"
+          }
+        }
+      }
+    },
     "1 disk image is mounted" : {
       "localizations" : {
         "ar" : {
@@ -2279,6 +2289,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "من 6 إلى 12 شهرًا"
+          }
+        }
+      }
+    },
+    "A background process may still be using this app." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قد تظل إحدى العمليات في الخلفية تستخدم هذا التطبيق."
           }
         }
       }
@@ -2469,6 +2489,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "إضافة قاعدة"
+          }
+        }
+      }
+    },
+    "Administrator approval was cancelled or denied." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أُلغيت موافقة المسؤول أو رُفضت."
           }
         }
       }
@@ -3314,6 +3344,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "خدمات الخلفية"
+          }
+        }
+      }
+    },
+    "Background services are running" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "خدمات تعمل في الخلفية"
           }
         }
       }
@@ -4311,6 +4351,16 @@
         }
       }
     },
+    "Cleaning up…" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ التنظيف…"
+          }
+        }
+      }
+    },
     "Cleanup" : {
       "localizations" : {
         "ar" : {
@@ -4609,6 +4659,16 @@
         }
       }
     },
+    "Clearing recent items…" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ مسح العناصر الحديثة…"
+          }
+        }
+      }
+    },
     "Clearing these can sign you out and reset site settings." : {
       "localizations" : {
         "ar" : {
@@ -4692,6 +4752,16 @@
         }
       }
     },
+    "Clenvra couldn’t remove the app. See the skipped items below." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّرت إزالة التطبيق. راجع العناصر التي تم تخطيها أدناه."
+          }
+        }
+      }
+    },
     "Clenvra never asks for your password, never runs in the background, and sends nothing off your Mac." : {
       "localizations" : {
         "ar" : {
@@ -4728,6 +4798,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "اكتمل فحص Clenvra"
+          }
+        }
+      }
+    },
+    "Clenvra will ask this app’s widget to stop and check again. macOS may restart it. Nothing will be deleted." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "سيطلب Clenvra من أداة هذا التطبيق التوقف ثم يعيد التحقق. قد يعيد macOS تشغيلها. لن يُحذف أي شيء."
           }
         }
       }
@@ -5551,16 +5631,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "يؤدي حذف اللقطة إلى إزالة نقطة الاستعادة."
-          }
-        }
-      }
-    },
-    "Deleting permanently…" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "جارٍ الحذف نهائيًا…"
           }
         }
       }
@@ -7489,6 +7559,16 @@
         }
       }
     },
+    "Helper unavailable. Check Settings › System Helper." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المساعد غير متاح. راجع مساعد النظام في الإعدادات."
+          }
+        }
+      }
+    },
     "Hidden files and the Photos library are not searched." : {
       "localizations" : {
         "ar" : {
@@ -7736,6 +7816,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "حدّد الإضافات التي تتطلب أداة إزالة خاصة بها."
+          }
+        }
+      }
+    },
+    "If you changed access, quit and reopen Clenvra before scanning again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إذا غيّرت إذن الوصول، فأغلق Clenvra وأعد فتحه قبل إعادة الفحص."
           }
         }
       }
@@ -8340,6 +8430,16 @@
         }
       }
     },
+    "Kept because the app or one of its background processes may still be running." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم الاحتفاظ بالتطبيق لأنه أو إحدى عملياته في الخلفية قد تكون قيد التشغيل."
+          }
+        }
+      }
+    },
     "Kept, %@" : {
       "localizations" : {
         "ar" : {
@@ -8366,16 +8466,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "تُرك: تغيّر أو نُقل بعد أن حددته."
-          }
-        }
-      }
-    },
-    "Kept: it is open. Quit it and try again." : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "تُرك: إنه مفتوح. أنهِه وحاول مرة أخرى."
           }
         }
       }
@@ -8596,6 +8686,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "عنصر التشغيل يُعلن"
+          }
+        }
+      }
+    },
+    "Left in place because an earlier step did not finish." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تُرك العنصر في مكانه لأن خطوة سابقة لم تكتمل."
           }
         }
       }
@@ -9060,12 +9160,12 @@
         }
       }
     },
-    "macOS could not move this item." : {
+    "macOS could not remove this item." : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "تعذّر على macOS نقل هذا العنصر."
+            "value" : "تعذّرت على macOS إزالة هذا العنصر."
           }
         }
       }
@@ -9106,6 +9206,26 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "يحسب macOS هذه ضمن بيانات النظام. بعضها يتحرّر تلقائيًا، ويمكن لـ Clenvra المساعدة في الباقي."
+          }
+        }
+      }
+    },
+    "macOS denied access. Check System Helper and retry, or use the app’s own uninstaller." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "رفض macOS الوصول. تحقّق من مساعد النظام وأعد المحاولة، أو استخدم أداة إزالة التطبيق الخاصة به."
+          }
+        }
+      }
+    },
+    "macOS denied permission to remove this item." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "رفض macOS الإذن بإزالة هذا العنصر."
           }
         }
       }
@@ -9246,16 +9366,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "لا يسمح macOS بإزالته إلا للتطبيق الذي ثبّته. أوقفه من ذلك التطبيق أو من عناصر تسجيل الدخول والامتدادات؛ وإزالة التطبيق تُزيله (سيطلب macOS تأكيدك)."
-          }
-        }
-      }
-    },
-    "macOS protects Safari's data. Allow Full Disk Access for Clenvra, then rescan." : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "يحمي macOS بيانات Safari. اسمح لـClenvra بالوصول الكامل إلى القرص، ثم أعد الفحص."
           }
         }
       }
@@ -9761,16 +9871,6 @@
         }
       }
     },
-    "Moving to the Trash…" : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "جارٍ النقل إلى سلة المهملات…"
-          }
-        }
-      }
-    },
     "Name" : {
       "localizations" : {
         "ar" : {
@@ -10271,16 +10371,6 @@
         }
       }
     },
-    "Not attempted because the cleanup was stopped." : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "لم تتم المحاولة لأن التنظيف توقّف."
-          }
-        }
-      }
-    },
     "Not identified (ad hoc)" : {
       "localizations" : {
         "ar" : {
@@ -10347,6 +10437,556 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "لم يتغيّر أي شيء آخر. يوضّح الناتج أدناه ما الخطأ الذي حدث."
+          }
+        }
+      }
+    },
+    "macOS denied read access." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "رفض macOS السماح بالقراءة."
+          }
+        }
+      }
+    },
+    "This folder is on another volume." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هذا المجلد على وحدة تخزين أخرى."
+          }
+        }
+      }
+    },
+    "Excluded from this scan." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مستبعد من هذا الفحص."
+          }
+        }
+      }
+    },
+    "This item changed during the scan." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تغيّر هذا العنصر أثناء الفحص."
+          }
+        }
+      }
+    },
+    "Unreadable entries in this folder: %lld" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "عدد العناصر التي تعذّرت قراءتها في هذا المجلد: %lld"
+          }
+        }
+      }
+    },
+    "The scan command failed." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فشل أمر الفحص."
+          }
+        }
+      }
+    },
+    "The scan output could not be read." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تعذّرت قراءة نتائج الفحص."
+          }
+        }
+      }
+    },
+    "Smart Clean" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التنظيف الذكي"
+          }
+        }
+      }
+    },
+    "Review recommended files before moving them to Trash." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "راجع الملفات المقترحة قبل نقلها إلى سلة المهملات."
+          }
+        }
+      }
+    },
+    "Scan My Mac" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "فحص جهاز Mac"
+          }
+        }
+      }
+    },
+    "App and browser caches" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ذاكرات التخزين المؤقت للتطبيقات والمتصفحات"
+          }
+        }
+      }
+    },
+    "Keep your browsing history, cookies and passwords." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "احتفظ بسجل التصفح وملفات تعريف الارتباط وكلمات السر."
+          }
+        }
+      }
+    },
+    "Find logs and crash reports over a week old." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ابحث عن السجلات وتقارير الأعطال التي مضى عليها أكثر من أسبوع."
+          }
+        }
+      }
+    },
+    "Developer caches" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ذاكرات التخزين المؤقت لأدوات التطوير"
+          }
+        }
+      }
+    },
+    "Xcode and editors may need to rebuild their caches." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قد يحتاج Xcode وبرامج التحرير إلى إعادة إنشاء ذاكرات التخزين المؤقت."
+          }
+        }
+      }
+    },
+    "Files over three days old are optional and start unchecked." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الملفات التي مضى عليها أكثر من ثلاثة أيام اختيارية وغير محددة مبدئيًا."
+          }
+        }
+      }
+    },
+    "Recommended" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "موصى به"
+          }
+        }
+      }
+    },
+    "Review Cleanup…" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مراجعة التنظيف…"
+          }
+        }
+      }
+    },
+    "Move selected items to Trash?" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هل تريد نقل العناصر المحددة إلى سلة المهملات؟"
+          }
+        }
+      }
+    },
+    "You can restore these items until you empty the Trash. Space is freed when the Trash is emptied." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يمكنك استعادة هذه العناصر حتى تُفرغ سلة المهملات. يتم توفير المساحة عند إفراغها."
+          }
+        }
+      }
+    },
+    "Review recommendations, then move files to Trash or delete them permanently." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "راجع التوصيات ثم انقل الملفات إلى سلة المهملات أو احذفها نهائيًا."
+          }
+        }
+      }
+    },
+    "Device Software Updates" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تحديثات برامج الأجهزة"
+          }
+        }
+      }
+    },
+    "Downloaded iPhone and iPad updates. Device backups are kept." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تحديثات iPhone وiPad التي تم تنزيلها. يتم الاحتفاظ بنسخ الأجهزة الاحتياطية."
+          }
+        }
+      }
+    },
+    "Review build files, editor caches and tool cleanup commands." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "راجع ملفات البناء وذاكرات المحررات المؤقتة وأوامر تنظيف الأدوات."
+          }
+        }
+      }
+    },
+    "Permanent deletion cannot be undone. Items moved to Trash take up space until you empty it." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا يمكن التراجع عن الحذف النهائي. تشغل العناصر مساحة حتى إفراغ سلة المهملات."
+          }
+        }
+      }
+    },
+    "%lld tools available" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "الأدوات المتاحة: %lld"
+          }
+        }
+      }
+    },
+    "Review Commands…" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مراجعة الأوامر…"
+          }
+        }
+      }
+    },
+    "Review Commands" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مراجعة الأوامر"
+          }
+        }
+      }
+    },
+    "Sizes show current usage. Commands bypass Trash and cannot be undone." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "توضح الأحجام الاستخدام الحالي. تتجاوز الأوامر سلة المهملات ولا يمكن التراجع عنها."
+          }
+        }
+      }
+    },
+    "Kept because a file or folder name indicates a possible key, certificate or credential." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم الاحتفاظ بالعنصر لأن اسم ملف أو مجلد يشير إلى احتمال وجود مفتاح أو شهادة أو بيانات اعتماد."
+          }
+        }
+      }
+    },
+    "Xcode can rebuild generated files. Package checkouts are kept. The next build may take longer." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يمكن لـ Xcode إعادة إنشاء الملفات المولّدة. يتم الاحتفاظ بنسخ الحزم وقد يستغرق البناء التالي وقتًا أطول."
+          }
+        }
+      }
+    },
+    "Kept because it is in your exclusions." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم الاحتفاظ به لأنه ضمن استثناءاتك."
+          }
+        }
+      }
+    },
+    "Kept because this is a system or home folder." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم الاحتفاظ به لأنه مجلد للنظام أو مجلد رئيسي."
+          }
+        }
+      }
+    },
+    "Kept to protect personal data." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم الاحتفاظ به لحماية البيانات الشخصية."
+          }
+        }
+      }
+    },
+    "Kept because this app or location is protected." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم الاحتفاظ به لأن هذا التطبيق أو الموقع محمي."
+          }
+        }
+      }
+    },
+    "macOS reported an error (%lld)." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "أبلغ macOS عن خطأ (%lld)."
+          }
+        }
+      }
+    },
+    "Protected files will stay in place. Only eligible contents will be removed." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ستبقى الملفات المحمية في مكانها. ستتم إزالة المحتويات المؤهلة فقط."
+          }
+        }
+      }
+    },
+    "App status unknown" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "حالة التطبيق غير معروفة"
+          }
+        }
+      }
+    },
+    "Unavailable items are excluded from cleanup." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تُستثنى العناصر غير المتاحة من التنظيف."
+          }
+        }
+      }
+    },
+    "Back to Cleanup" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "العودة إلى التنظيف"
+          }
+        }
+      }
+    },
+    "View Unavailable Items (%lld)" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "عرض العناصر غير المتاحة (%lld)"
+          }
+        }
+      }
+    },
+    "No files ready to clean" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "لا توجد ملفات جاهزة للتنظيف"
+          }
+        }
+      }
+    },
+    "Review unavailable items to see why they were kept. Quit open apps and rescan to check again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "راجع العناصر غير المتاحة لمعرفة سبب الاحتفاظ بها. أنهِ التطبيقات المفتوحة وأعد الفحص للتحقق مجددًا."
+          }
+        }
+      }
+    },
+    "%lld optional cleanup commands" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%lld من أوامر التنظيف الاختيارية"
+          }
+        }
+      }
+    },
+    "Trash is selected by default. Confirming cleanup permanently deletes selected Trash items." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "سلة المهملات محددة افتراضيًا. يؤدي تأكيد التنظيف إلى حذف عناصر السلة المحددة نهائيًا."
+          }
+        }
+      }
+    },
+    "Trash Only" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "سلة المهملات فقط"
+          }
+        }
+      }
+    },
+    "Delete Trash Items & Move Others" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "حذف عناصر السلة ونقل الباقي إليها"
+          }
+        }
+      }
+    },
+    "Both actions permanently delete selected Trash items. This cannot be undone. Other files can be deleted permanently or moved to Trash." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يحذف كلا الخيارين عناصر سلة المهملات المحددة نهائيًا. لا يمكن التراجع عن ذلك. يمكن حذف الملفات الأخرى نهائيًا أو نقلها إلى سلة المهملات."
+          }
+        }
+      }
+    },
+    "Selected Trash items will be permanently deleted. This cannot be undone." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ستُحذف عناصر سلة المهملات المحددة نهائيًا. لا يمكن التراجع عن ذلك."
+          }
+        }
+      }
+    },
+    "Folders" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "المجلدات"
+          }
+        }
+      }
+    },
+    "Review Cleanup" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "مراجعة التنظيف"
+          }
+        }
+      }
+    },
+    "Run Commands" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تشغيل الأوامر"
+          }
+        }
+      }
+    },
+    "Delete & Run Commands" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "حذف وتشغيل الأوامر"
+          }
+        }
+      }
+    },
+    "Move Files & Run Commands" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "نقل الملفات وتشغيل الأوامر"
+          }
+        }
+      }
+    },
+    "Tool commands bypass Trash and cannot be undone. Cache sizes may exceed the space freed." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تتجاوز أوامر الأدوات سلة المهملات ولا يمكن التراجع عنها. قد تتجاوز أحجام ذاكرة التخزين المؤقت المساحة المحررة."
           }
         }
       }
@@ -11722,26 +12362,6 @@
         }
       }
     },
-    "Quit %@ to reset it." : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "أنهِ %@ لإعادة تعيينه."
-          }
-        }
-      }
-    },
-    "Quit %@ to uninstall it." : {
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "قم بإنهاء %@ لإلغاء تثبيته."
-          }
-        }
-      }
-    },
     "Quit %@?" : {
       "localizations" : {
         "ar" : {
@@ -12554,12 +13174,42 @@
         }
       }
     },
+    "Removing applications…" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ إزالة التطبيقات…"
+          }
+        }
+      }
+    },
     "Removing cookies or site data signs you out of websites." : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "إزالة ملفات تعريف الارتباط أو بيانات المواقع تسجّل خروجك من المواقع."
+          }
+        }
+      }
+    },
+    "Removing selected items…" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ إزالة العناصر المحددة…"
+          }
+        }
+      }
+    },
+    "Removing this app may require Clenvra’s helper." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "قد تتطلّب إزالة هذا التطبيق مساعد Clenvra."
           }
         }
       }
@@ -12620,6 +13270,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "تقارير أعطال التطبيقات السابقة الأقدم من أسبوع."
+          }
+        }
+      }
+    },
+    "Requires System Helper" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يتطلّب مساعد النظام"
           }
         }
       }
@@ -14730,6 +15390,26 @@
         }
       }
     },
+    "Services are still running. Turn off background activity for this app in Login Items, then check again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ما زالت الخدمات تعمل. أوقف نشاط هذا التطبيق في الخلفية من عناصر تسجيل الدخول، ثم أعد التحقق."
+          }
+        }
+      }
+    },
+    "Set Up Helper…" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إعداد المساعد…"
+          }
+        }
+      }
+    },
     "Setapp" : {
       "localizations" : {
         "ar" : {
@@ -15324,6 +16004,16 @@
         }
       }
     },
+    "Some items skipped" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تم تخطي بعض العناصر"
+          }
+        }
+      }
+    },
     "Some items were changed. Others were not: %@" : {
       "localizations" : {
         "ar" : {
@@ -15604,12 +16294,42 @@
         }
       }
     },
+    "Stop background services for %@?" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هل تريد إيقاف خدمات %@ التي تعمل في الخلفية؟"
+          }
+        }
+      }
+    },
     "Stop Scan" : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "إيقاف الفحص"
+          }
+        }
+      }
+    },
+    "Stop Services" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إيقاف الخدمات"
+          }
+        }
+      }
+    },
+    "Stop Services…" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إيقاف الخدمات…"
           }
         }
       }
@@ -15634,12 +16354,42 @@
         }
       }
     },
+    "Stop the widget for %@?" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "هل تريد إيقاف أداة %@؟"
+          }
+        }
+      }
+    },
     "Stop virtual machine?" : {
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "هل تريد إيقاف الجهاز الافتراضي؟"
+          }
+        }
+      }
+    },
+    "Stop Widget" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إيقاف الأداة"
+          }
+        }
+      }
+    },
+    "Stop Widget…" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "إيقاف الأداة…"
           }
         }
       }
@@ -15783,6 +16533,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "ذاكرات النظام المؤقتة"
+          }
+        }
+      }
+    },
+    "System caches and logs require Clenvra’s helper." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "يتطلّب تنظيف ذاكرات التخزين المؤقت وسجلات النظام مساعد Clenvra."
           }
         }
       }
@@ -15963,6 +16723,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "التطبيق وكل ملف يملكه، لتعود إلى هذه الحالة نفسها لاحقًا، مثلًا بعد تحديث."
+          }
+        }
+      }
+    },
+    "The app is closed, but its widget is running." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "التطبيق مغلق، لكن أداته ما زالت تعمل."
           }
         }
       }
@@ -16187,6 +16957,16 @@
         }
       }
     },
+    "The services changed. Review them again before stopping them." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "تغيّرت الخدمات. راجعها من جديد قبل إيقافها."
+          }
+        }
+      }
+    },
     "The settings could not be exported." : {
       "localizations" : {
         "ar" : {
@@ -16243,6 +17023,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "أجاب مصدر التحديثات بطريقة لا يفهمها Clenvra."
+          }
+        }
+      }
+    },
+    "The widget is still active. Remove it from your desktop or Notification Center, then check again." : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "ما زالت الأداة نشطة. أزلها من سطح المكتب أو مركز الإشعارات، ثم أعد التحقق."
           }
         }
       }
@@ -17201,6 +17991,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "التحديثات"
+          }
+        }
+      }
+    },
+    "Updating backups…" : {
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "جارٍ تحديث النسخ الاحتياطية…"
           }
         }
       }

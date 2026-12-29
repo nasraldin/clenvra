@@ -20,6 +20,7 @@ import Synchronization
     /// and an `AuthorizationExternalForm` in; a `LaunchItemChange` raw value out.
     func setLaunchItemEnabled(
         _ item: Data, enabled: Bool, authorization: Data, reply: @escaping @Sendable (String?) -> Void)
+    func stopAppServices(_ review: Data, authorization: Data, reply: @escaping @Sendable (String?) -> Void)
     /// A TCC service, a bundle ID and an `AuthorizationExternalForm` in; a `PermissionReset` raw value out.
     func resetPermission(
         _ service: String, bundleID: String, authorization: Data, reply: @escaping @Sendable (String?) -> Void)
@@ -41,7 +42,9 @@ public struct HelperClient: Sendable {
     public init() {}
 
     @concurrent public func protocolVersion() async throws(HelperClientError) -> Int {
-        try await call { proxy, finish in proxy.protocolVersion { finish(.success($0)) } }
+        // A stale launchd registration can leave a version request queued indefinitely.
+        // Never time out a mutation, which could still be executing in the helper.
+        try await call(probe: true) { proxy, finish in proxy.protocolVersion { finish(.success($0)) } }
     }
 
     @concurrent public func perform(_ request: HelperRequest) async throws(HelperClientError) -> HelperResponse {
@@ -116,6 +119,20 @@ public struct HelperClient: Sendable {
     }
 
     /// The helper asks for an administrator's password in this login session before acting.
+    @concurrent public func stopAppServices(_ review: AppServiceStop) async throws(HelperClientError)
+        -> LaunchItemChange
+    {
+        guard let payload = try? JSONEncoder().encode(review) else { throw .badReply }
+        guard let authorization = Self.authorization() else { throw .unavailable }
+        defer { authorization.release() }
+        let form = authorization.form
+        let raw: String? = try await call { proxy, finish in
+            proxy.stopAppServices(payload, authorization: form) { finish(.success($0)) }
+        }
+        guard let raw, let result = LaunchItemChange(rawValue: raw) else { throw .badReply }
+        return result
+    }
+
     @concurrent public func resetPermission(service: String, bundleID: String) async throws(HelperClientError)
         -> PermissionReset
     {
@@ -163,6 +180,7 @@ public struct HelperClient: Sendable {
     }
 
     @concurrent private func call<Value: Sendable>(
+        probe: Bool = false,
         _ body: (any ClenvraHelperProtocol, @escaping @Sendable (Result<Value, HelperClientError>) -> Void) -> Void
     ) async throws(HelperClientError) -> Value {
         let connection = NSXPCConnection(machServiceName: HelperIdentity.machServiceName, options: .privileged)
@@ -173,6 +191,9 @@ public struct HelperClient: Sendable {
 
         let result: Result<Value, HelperClientError> = await withCheckedContinuation { continuation in
             let once = Once(continuation)
+            if probe {
+                DispatchQueue.global().asyncAfter(deadline: .now() + 4) { once.resume(.failure(.unavailable)) }
+            }
             let proxy = connection.remoteObjectProxyWithErrorHandler { _ in once.resume(.failure(.unavailable)) }
             guard let helper = proxy as? any ClenvraHelperProtocol else {
                 once.resume(.failure(.unavailable))

@@ -69,7 +69,7 @@ public struct StorageItem: Sendable, Hashable, Identifiable {
 
 /// How the Downloads & Screenshots review groups files, so related clutter can be judged together.
 public enum ClutterKind: Sendable, Hashable, CaseIterable {
-    case screenshot, screenRecording, installer, archive, image, video, audio, document, other
+    case screenshot, screenRecording, installer, archive, image, video, audio, document, folder, other
 
     private static let screenshotExtensions: Set<String> = ["png", "jpg", "jpeg", "heic", "mov"]
     private static let screenshotPrefixes = ["Screenshot", "Screen Shot", "لقطة شاشة"]

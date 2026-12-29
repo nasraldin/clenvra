@@ -3,7 +3,9 @@ public import Foundation
 /// Whether a candidate can be acted on, and if not, why (shown greyed with this reason).
 public enum CandidateStatus: Sendable, Hashable {
     case available
-    /// The owning app is running (or Clenvra could not tell).
+    /// The owning app could not be verified as closed.
+    case ownerUnknown
+    /// The owning app is running or the file is locked.
     case inUse
     /// macOS does not let the current user remove it (permissions, data vault, system flags).
     case systemManaged

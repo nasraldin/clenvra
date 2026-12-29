@@ -35,6 +35,26 @@ public struct DeletionItem: Sendable, Equatable, Codable {
     }
 }
 
+/// Safari's sync agents can hold a database after the app quits. Treat its SQLite sidecars
+/// as one store, including when only a sidecar is open. Missing siblings are normal.
+enum SafariStore {
+    static func isBusy(_ path: String) -> Bool {
+        let suffixes = ["-shm", "-wal", "-journal"]
+        let base = suffixes.first(where: { path.hasSuffix(".db" + $0) }).map { String(path.dropLast($0.count)) } ?? path
+        let paths = base.hasSuffix(".db") ? [base] + suffixes.map { base + $0 } : [path]
+        return paths.contains { file in
+            // SQLite uses byte-range locks. Check them independently of the process table,
+            // which may change while macOS enumerates file descriptors.
+            if RuleScanner.isFileLocked(file) { return true }
+            var pid: pid_t = 0
+            let bytes = proc_listpidspath(
+                UInt32(PROC_ALL_PIDS), 0, file, UInt32(PROC_LISTPIDSPATH_EXCLUDE_EVTONLY),
+                &pid, Int32(MemoryLayout<pid_t>.size))
+            return bytes > 0 || (bytes < 0 && (file == path || errno != ENOENT))
+        }
+    }
+}
+
 /// The last check before anything is deleted (`docs/architecture/safety-model.md` §4).
 ///
 /// It runs immediately before each item is acted on, re-validating everything the scan established, because the
@@ -62,7 +82,7 @@ public struct DeletionGate: Sendable {
 
     /// Validates `item` and returns it resolved (parent folder held open) so it can be acted on without
     /// re-resolving the path.
-    public func check(_ item: DeletionItem) throws(SafetyRefusal) -> ResolvedItem {
+    private func checkedRoot(_ item: DeletionItem, partitioning: Bool) throws(SafetyRefusal) -> ResolvedItem {
         do {
             guard try PathPolicy.isStrictlyInside(item.path, root: item.ruleRoot) else {
                 throw SafetyRefusal.outsideRoot
@@ -72,7 +92,10 @@ public struct DeletionGate: Sendable {
         } catch {
             throw .outsideRoot
         }
-        if let reason = currentPolicy().protection(for: item.path) { throw .protected(reason) }
+        let policy = currentPolicy()
+        if let reason = partitioning ? policy.reviewProtection(for: item.path) : policy.protection(for: item.path) {
+            throw .protected(reason)
+        }
 
         let resolved = try SafeWalk.resolve(item.path)
         let parentIdentity: FileIdentity
@@ -87,13 +110,24 @@ public struct DeletionGate: Sendable {
 
         if let owner = item.ownerBundleID, ownerState(owner) != .notRunning { throw .inUse }
 
+        if item.ownerBundleID == Browser.safari.bundleIdentifier, resolved.snapshot.kind == .file,
+            SafariStore.isBusy(item.path)
+        {
+            throw .inUse
+        }
+
+        return resolved
+    }
+
+    public func check(_ item: DeletionItem) throws(SafetyRefusal) -> ResolvedItem {
+        let resolved = try checkedRoot(item, partitioning: false)
         if resolved.snapshot.kind == .directory {
             do {
                 let directory = try resolved.parent.openChild(named: resolved.name)
                 // An app bundle's files are the vendor's resources (e.g. bundled CA certificates), never the user's
                 // secrets; flags and volume boundaries are still enforced inside it.
                 let isAppBundle = (resolved.name as NSString).pathExtension.lowercased() == "app"
-                try inspectContents(of: directory, device: parentIdentity.device, checkNames: !isAppBundle)
+                try inspectContents(of: directory, device: resolved.snapshot.identity.device, checkNames: !isAppBundle)
             } catch let error as FileSystemError {
                 throw SafeWalk.refusal(for: error)
             } catch let refusal as SafetyRefusal {
@@ -103,6 +137,40 @@ public struct DeletionGate: Sendable {
             }
         }
         return resolved
+    }
+
+    // The helper has its own policy and cannot infer exclusions set in the client.
+    func clientProtection(_ item: DeletionItem) -> ProtectionReason? {
+        let reason = currentPolicy().protection(for: item.path)
+        return reason == .excluded || reason == .custom ? reason : nil
+    }
+
+    func canMeasure(_ path: String) -> Bool { currentPolicy().protection(for: path) == nil }
+
+    /// Split only a verified directory with a blocked descendant. Never promote an
+    /// owner, identity, permissions, or directly protected root failure to child deletion.
+    func mixedChildren(_ item: DeletionItem) -> [FileEntry]? {
+        guard item.expected.kind == .directory,
+            !["app", "appex", "framework", "bundle", "plugin", "kext", "xpc", "photoslibrary", "pkg"]
+                .contains((item.path as NSString).pathExtension.lowercased())
+        else { return nil }
+        do {
+            _ = try check(item)
+            return nil
+        } catch {
+            switch error {
+            case .containsProtectedItem, .protected(.excluded), .protected(.custom), .flagged, .differentVolume: break
+            default: return nil
+            }
+        }
+        do {
+            let resolved = try checkedRoot(item, partitioning: true)
+            let directory = try resolved.parent.openChild(named: resolved.name)
+            guard try directory.identity() == item.expected.identity else { return nil }
+            let listing = try directory.read()
+            guard listing.unreadableCount == 0, !listing.entries.isEmpty else { return nil }
+            return listing.entries
+        } catch { return nil }
     }
 
     /// Walks a folder (never following links) and refuses if anything inside is protected by name, flagged,

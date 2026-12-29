@@ -52,10 +52,13 @@ struct MacHeader<Action: View>: View {
     }
 
     private func spec(_ title: LocalizedStringResource, _ value: String, _ symbol: String) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            if !layout.compact { Text(title).font(.callout).foregroundStyle(.primary.opacity(0.82)) }
-            HStack(spacing: 4) {
-                if layout.compact { Image(systemName: symbol).foregroundStyle(.primary.opacity(0.82)) }
+        HStack(spacing: layout.compact ? 4 : 8) {
+            Image(systemName: symbol)
+                .font(layout.compact ? .body : .title3)
+                .foregroundStyle(Color.instrument)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                if !layout.compact { Text(title).font(.callout).foregroundStyle(.primary.opacity(0.82)) }
                 Text(verbatim: value).font(.headline)
             }
         }.frame(maxWidth: .infinity, alignment: .leading).accessibilityElement(children: .ignore).accessibilityLabel(

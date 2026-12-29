@@ -31,6 +31,17 @@ struct BrowserDataTests {
             ownerState: { running.contains($0) ? .running : .notRunning })
     }
 
+    @Test("Mixed browser data is selectable and only counts eligible bytes")
+    func mixedBrowserFolder() async throws {
+        let folder = "Library/Application Support/Google/Chrome/Default/Local Storage"
+        try fixture.file(folder + "/.env", bytes: 8192)
+        try fixture.file(folder + "/old", bytes: 4096)
+        let result = await scan()
+        let target = try #require(result.items.first { $0.dataType == .siteData })
+        #expect(target.status == .available)
+        #expect(target.candidate.reclaimableSize == 4096)
+    }
+
     @Test("the catalog covers every browser and data type, with warnings and no forbidden targets")
     func catalogCoverage() {
         #expect(Browser.allCases.count == 9)

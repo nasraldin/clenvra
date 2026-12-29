@@ -14,6 +14,22 @@ struct OwnerActivityTests {
         return (path as NSString).deletingLastPathComponent
     }
 
+    @Test("Safari's link extension alone does not block browser cleanup, but still counts for general ownership")
+    func safariLinkExtension() {
+        let path = "/System/Volumes/Preboot/Cryptexes/App/System/Applications/Safari.app"
+        let id = "com.apple.Safari"
+        let link = path + "/Contents/Extensions/SafariLinkExtension.appex/Contents/MacOS/SafariLinkExtension"
+        let activity = OwnerActivity(bundlePaths: [id: path], processPaths: { [link] })
+        #expect(activity.state(of: id) == .running)
+        #expect(activity.browserState(of: id) == .notRunning)
+        for suffix in ["/Contents/MacOS/Safari", "/Contents/MacOS/Other"] {
+            let running = OwnerActivity(bundlePaths: [id: path], processPaths: { [link, path + suffix] })
+            #expect(running.browserState(of: id) == .running)
+        }
+        let unknown = OwnerActivity(bundlePaths: [id: path], processPaths: { nil })
+        #expect(unknown.browserState(of: id) == .unknown)
+    }
+
     @Test("an app is running when a process executable lives inside its bundle")
     func runningByProcessPath() {
         let activity = OwnerActivity(bundlePaths: ["com.example.self": Self.ownExecutableFolder])

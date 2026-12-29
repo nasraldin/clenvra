@@ -17,6 +17,11 @@ struct ClenvraApp: App {
                 .task { await environment.loadInstalledApps() }
                 .task { await environment.prepareTools() }
                 .task { await environment.refreshHelper() }
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+                    if !environment.helperAvailable && !environment.updatingHelper {
+                        Task { await environment.refreshHelper() }
+                    }
+                }
                 .task { environment.scheduler.start() }
                 .workspaceSheet(
                     isPresented: Binding(

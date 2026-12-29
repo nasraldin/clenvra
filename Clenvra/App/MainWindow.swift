@@ -169,6 +169,7 @@ struct MainWindow: View {
             }
         ) { notice in
             switch notice.report {
+            case .scan(let section, let issues): ScanIssuesSheet(section: section, issues: issues)
             case .cleanup(let summary): CleanupResultSheet(summary: summary, isPreview: false)
             case .tool(let run): ToolRunResultSheet(run: run)
             case .tools(let runs): ToolBatchResultSheet(runs: runs)
@@ -184,6 +185,7 @@ struct MainWindow: View {
         .workspaceSheet(isPresented: $showBackups) {
             AppBackupsSheet(session: environment.appsSession, folder: environment.appBackupFolder)
         }
+        .environment(environment)
         .environment(searchRouter)
         .onChange(of: searchRouter.generation) {
             if let section = searchRouter.requestedSection {
@@ -285,11 +287,16 @@ struct MainWindow: View {
                 }
                 self.destination = .page(destination)
             }
+        case .smartClean:
+            RuleReviewView(
+                section: .smartClean, session: environment.smartCleanSession,
+                introduction: "Review recommendations, then move files to Trash or delete them permanently.",
+                exclude: environment.exclude)
         case .cleanup:
             CleanupView(environment: environment) { destination = .page(.browserData) }
         case .browserData:
             BrowserDataView(session: environment.browserDataSession) { [ownership = environment.ownership] in
-                ownership.state(of: $0)
+                ownership.browserState(of: $0)
             }
         case .developer:
             RuleReviewView(

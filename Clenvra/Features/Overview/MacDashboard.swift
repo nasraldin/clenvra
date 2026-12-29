@@ -99,8 +99,8 @@ struct MacDashboard: View {
     private func disk(_ disk: Volume) -> some View {
         panel {
             HStack {
-                Image(systemName: disk.symbol).foregroundStyle(Color.instrument)
-                Text(verbatim: disk.name).lineLimit(1).truncationMode(.middle)
+                OverviewCardTitle(title: Text(verbatim: disk.name), symbol: disk.symbol)
+                    .lineLimit(1).truncationMode(.middle)
                 Spacer()
                 Button("Space Map") { navigate(.storage) }.buttonStyle(.link).font(.callout)
             }.font(.title3.bold())
@@ -131,7 +131,8 @@ struct MacDashboard: View {
     private func power(_ battery: BatteryHealth) -> some View {
         panel {
             HStack {
-                Text("Battery")
+                let level = min(4, max(0, (Int(battery.chargePercent) + 12) / 25)) * 25
+                OverviewCardTitle(title: Text("Battery"), symbol: "battery.\(level)percent")
                 if let condition = battery.condition {
                     Text(verbatim: condition).font(.callout).foregroundStyle(.primary.opacity(0.82))
                 }
@@ -160,7 +161,7 @@ struct MacDashboard: View {
     private var network: some View {
         VStack(alignment: .leading, spacing: layout.spacing) {
             HStack {
-                Text("Network").font(.title3.bold())
+                OverviewCardTitle(title: Text("Network"), symbol: "network")
                 Spacer()
                 Text(connection ?? String(localized: "No connection")).foregroundStyle(.primary.opacity(0.82))
             }
@@ -175,13 +176,13 @@ struct MacDashboard: View {
     }
 
     private var gpu: some View {
-        panel { loadChart("GPU Usage", samples: gpuLoads, color: .teal) }
+        panel { loadChart("GPU Usage", symbol: "display", samples: gpuLoads, color: .teal) }
     }
 
     private func powerUsage(_ milliwatts: Int64) -> some View {
         VStack(alignment: .leading, spacing: layout.spacing) {
             HStack {
-                Text("Power Usage")
+                OverviewCardTitle(title: Text("Power Usage"), symbol: "bolt.fill")
                 Spacer()
                 let watts = Measurement(value: Double(milliwatts) / 1000, unit: UnitPower.watts)
                 Text(
@@ -251,7 +252,7 @@ struct MacDashboard: View {
         let wired = app + Double(health.wiredMemory) / total
         return panel {
             HStack {
-                Text("Memory").font(.title3.bold())
+                OverviewCardTitle(title: Text("Memory"), symbol: "memorychip")
                 Spacer()
                 let usedBytes = bytes(Int64(health.usedMemory))
                 let totalBytes = bytes(Int64(health.totalPhysicalMemory))
@@ -287,7 +288,7 @@ struct MacDashboard: View {
 
     private func processor(_ health: SystemHealth) -> some View {
         panel {
-            loadChart("CPU Load", samples: cpuLoads, color: .instrument, fractionDigits: 1)
+            loadChart("CPU Load", symbol: "cpu", samples: cpuLoads, color: .instrument, fractionDigits: 1)
             HStack {
                 if layout.compact {
                     Label {
@@ -307,11 +308,13 @@ struct MacDashboard: View {
     }
 
     @ViewBuilder
-    private func loadChart(_ title: LocalizedStringResource, samples: [Double?], color: Color, fractionDigits: Int = 0)
+    private func loadChart(
+        _ title: LocalizedStringResource, symbol: String, samples: [Double?], color: Color, fractionDigits: Int = 0
+    )
         -> some View
     {
         HStack {
-            Text(title)
+            OverviewCardTitle(title: Text(title), symbol: symbol)
             Spacer()
             if let latest = samples.last ?? nil {
                 Text(latest / 100, format: .percent.precision(.fractionLength(fractionDigits)))

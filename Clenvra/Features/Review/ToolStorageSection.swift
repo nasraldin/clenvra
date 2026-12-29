@@ -77,7 +77,8 @@ struct DeveloperToolsView: View {
                 ConfirmToolBatchSheet(rows: session.checkedRows) {
                     isConfirmingBatch = false
                     Task {
-                        feedback.tools(await session.runCheckedCleanups(), batch: true)
+                        feedback.tools(
+                            await feedback.removing("Cleaning up…") { await session.runCheckedCleanups() }, batch: true)
                     }
                 }
             }
@@ -163,7 +164,7 @@ private struct ToolStorageSection: View {
             ConfirmToolCleanupSheet(row: row) {
                 confirming = nil
                 Task {
-                    await session.runCleanup(rowID: row.id)
+                    _ = await feedback.removing("Cleaning up…") { await session.runCleanup(rowID: row.id) }
                     feedback.tools(session.lastRun.map { [$0] } ?? [], batch: false)
                 }
             }

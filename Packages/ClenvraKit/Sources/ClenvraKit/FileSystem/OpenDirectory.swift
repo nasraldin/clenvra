@@ -12,13 +12,21 @@ public struct OpenDirectory: ~Copyable, Sendable {
     private static let searchFlags = O_SEARCH | O_NOFOLLOW | O_CLOEXEC
     private static let bufferSize = 128 * 1024
 
+    /// A signal can interrupt the initial open as well as a later metadata read.
+    /// Retry only interrupted read operations, never a mutation or a permission failure.
+    static func retryRead<T: SignedInteger>(_ operation: () -> T) -> T {
+        var result: T
+        repeat { result = operation() } while result == -1 && errno == EINTR && !Task.isCancelled
+        return result
+    }
+
     private let fd: Int32
     /// The path or child name this directory was opened with; used in error messages only.
     public let label: String
 
     /// Opens an absolute path. The final component must be a real directory, not a symlink.
     public init(path: String) throws(FileSystemError) {
-        let fd = Darwin.open(path, Self.openFlags)
+        let fd = Self.retryRead({ Darwin.open(path, Self.openFlags) })
         guard fd >= 0 else { throw .current("open", path) }
         self.fd = fd
         label = path
@@ -38,7 +46,7 @@ public struct OpenDirectory: ~Copyable, Sendable {
         guard Self.isPlainName(name) else {
             throw FileSystemError(code: EINVAL, operation: "open", path: name)
         }
-        let child = Darwin.openat(fd, name, Self.openFlags)
+        let child = Self.retryRead({ Darwin.openat(fd, name, Self.openFlags) })
         guard child >= 0 else { throw .current("open", name) }
         return OpenDirectory(fd: child, label: name)
     }
@@ -48,7 +56,7 @@ public struct OpenDirectory: ~Copyable, Sendable {
         guard Self.isPlainName(name) else {
             throw FileSystemError(code: EINVAL, operation: "open", path: name)
         }
-        let child = Darwin.openat(fd, name, Self.searchFlags)
+        let child = Self.retryRead({ Darwin.openat(fd, name, Self.searchFlags) })
         guard child >= 0 else { throw .current("open", name) }
         return OpenDirectory(fd: child, label: name)
     }
@@ -56,14 +64,14 @@ public struct OpenDirectory: ~Copyable, Sendable {
     /// The user ID that owns this directory itself.
     func ownerID() throws(FileSystemError) -> uid_t {
         var info = stat()
-        guard fstat(fd, &info) == 0 else { throw .current("fstat", label) }
+        guard Self.retryRead({ fstat(fd, &info) }) == 0 else { throw .current("fstat", label) }
         return info.st_uid
     }
 
     /// Permission bits of this directory itself.
     func mode() throws(FileSystemError) -> mode_t {
         var info = stat()
-        guard fstat(fd, &info) == 0 else { throw .current("fstat", label) }
+        guard Self.retryRead({ fstat(fd, &info) }) == 0 else { throw .current("fstat", label) }
         return info.st_mode & 0o7777
     }
 
@@ -86,7 +94,9 @@ public struct OpenDirectory: ~Copyable, Sendable {
             throw FileSystemError(code: EINVAL, operation: "fstatat", path: name)
         }
         var info = stat()
-        guard fstatat(fd, name, &info, AT_SYMLINK_NOFOLLOW) == 0 else { throw .current("fstatat", name) }
+        guard Self.retryRead({ fstatat(fd, name, &info, AT_SYMLINK_NOFOLLOW) }) == 0 else {
+            throw .current("fstatat", name)
+        }
         return info
     }
 
@@ -110,7 +120,7 @@ public struct OpenDirectory: ~Copyable, Sendable {
     /// Identity of this directory itself.
     public func identity() throws(FileSystemError) -> FileIdentity {
         var info = stat()
-        guard fstat(fd, &info) == 0 else { throw .current("fstat", label) }
+        guard Self.retryRead({ fstat(fd, &info) }) == 0 else { throw .current("fstat", label) }
         return FileIdentity(device: info.st_dev, inode: info.st_ino)
     }
 
@@ -122,7 +132,7 @@ public struct OpenDirectory: ~Copyable, Sendable {
     /// Entries plus the number of entries that could not be read (reported to the user as "skipped").
     public func read() throws(FileSystemError) -> DirectoryListing {
         // Rewind so the listing is complete even if this directory was read before.
-        guard lseek(fd, 0, SEEK_SET) == 0 else { throw .current("lseek", label) }
+        guard Self.retryRead({ lseek(fd, 0, SEEK_SET) }) == 0 else { throw .current("lseek", label) }
 
         var request = Self.attributeRequest()
         let buffer = UnsafeMutableRawBufferPointer.allocate(byteCount: Self.bufferSize, alignment: 8)

@@ -11,7 +11,8 @@ final class WorkspaceNavigation {
 
     func enter(_ section: AppSection, scan: Bool = false) {
         switch section {
-        case .cleanup, .browserData, .developer, .developerTools, .virtualMachines, .largeFiles, .downloads,
+        case .smartClean, .cleanup, .browserData, .developer, .developerTools, .virtualMachines, .largeFiles,
+            .downloads,
             .otherClutter, .storage, .leftovers, .extensions:
             requestedScan = scan ? section : nil
         default: requestedScan = nil
@@ -41,6 +42,7 @@ struct WorkspaceIntroduction: View {
 
     private var hasResults: Bool {
         switch section {
+        case .smartClean: environment.smartCleanSession.lastScanned != nil
         case .cleanup: environment.cleanupSession.lastScanned != nil
         case .developer: environment.developerSession.lastScanned != nil
         case .virtualMachines: environment.virtualMachinesSession.phase != .idle
@@ -85,7 +87,7 @@ struct WorkspaceIntroduction: View {
                                 if section != .browserData || query.isEmpty {
                                     PageExplanation(section: section, query: query, introduction: true)
                                 } else {
-                                    let matches = Browser.allCases.filter {
+                                    let matches = environment.browserDataSession.browsers.filter {
                                         $0.displayName.localizedStandardContains(query)
                                     }
                                     if matches.isEmpty {
@@ -267,6 +269,21 @@ extension AppSection {
                     .init("laptopcomputer", "Mac details", "Check hardware and macOS information."),
                     .init("waveform.path.ecg", "Live readings", "Follow CPU, GPU, memory and disk usage."),
                     .init("viewfinder", "Scan areas", "Scan without deleting anything, then review results."),
+                ])
+        case .smartClean:
+            Guide(
+                "Review recommendations, then move files to Trash or delete them permanently.", "Scan My Mac",
+                [
+                    .init("globe", "App and browser caches", "Keep your browsing history, cookies and passwords."),
+                    .init("doc.text", "Logs and reports", "Find logs and crash reports over a week old."),
+                    .init(
+                        "iphone", "Device Software Updates",
+                        "Downloaded iPhone and iPad updates. Device backups are kept."),
+                    .init("hammer", "Developer Tools", "Review build files, editor caches and tool cleanup commands."),
+                    .init("clock", "Temporary Files", "Files over three days old are optional and start unchecked."),
+                    .init(
+                        "trash", "Trash",
+                        "Trash is selected by default. Confirming cleanup permanently deletes selected Trash items."),
                 ])
         case .cleanup:
             Guide(

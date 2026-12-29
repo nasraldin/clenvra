@@ -165,3 +165,27 @@ struct HelperSettingsSection: View {
         await onChange()
     }
 }
+
+/// Available where a cleanup or uninstall needs administrator access.
+struct HelperSetupButton: View {
+    @Environment(AppEnvironment.self) private var environment
+    @State private var failed = false
+
+    var body: some View {
+        if !environment.helperAvailable {
+            HStack {
+                if environment.updatingHelper {
+                    ProgressView().controlSize(.small)
+                } else {
+                    if failed { Text("Helper unavailable. Check Settings › System Helper.").foregroundStyle(.orange) }
+                    Button {
+                        Task { failed = !(await environment.updateHelper()) }
+                    } label: {
+                        Text(environment.helperNeedsUpdate ? "Update Helper" : "Set Up Helper…")
+                    }
+                    .accessibilityIdentifier("cleanup.setupHelper")
+                }
+            }
+        }
+    }
+}

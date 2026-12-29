@@ -172,7 +172,7 @@ extension AppsSession {
                         result.receiptsKept += await forgetInstallerRecords(ids)
                     }
                 } else {
-                    result.skipped.append((app.name, .changed))
+                    result.skipped.append((app.name, Self.bundleFailure(results)))
                 }
             }
         }
@@ -269,18 +269,7 @@ extension AppsSession {
         var bundleDone = true  // a bundle `brew` already removed is done
         if Self.exists(bundle.path) {
             let item = Self.deletionItem(for: app, bundle: bundle)
-            results = await deleter.run([item], mode: mode, dryRun: dryRun, operationID: operationID)
-            // A bundle an installer placed as root: the helper may delete it, checking it again itself.
-            if !dryRun, case .failed(let code)? = results.first?.outcome, code == EACCES || code == EPERM,
-                helperAvailable,
-                let system = systemAllowlist.helperItem(
-                    path: app.id, expected: bundle.snapshot, owner: nil, freedBytes: bundle.reclaimableSize,
-                    section: .applications)
-            {
-                results = await removeThroughHelper(
-                    [system], mode: mode == .irreversible ? .irreversible : .moveToTrash, dryRun: false,
-                    operationID: operationID)
-            }
+            results = await removeBundle(item, mode: mode, dryRun: dryRun, operationID: operationID)
             bundleDone = results.contains { result in
                 switch result.outcome {
                 case .movedToTrash, .removedPermanently, .wouldDelete: true

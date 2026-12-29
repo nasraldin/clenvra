@@ -128,11 +128,14 @@ public struct HelperService: Sendable {
         let results: [DeletionResult]
         switch request.mode {
         case .moveToTrash:
-            results = await executor.run(items, mode: .moveToTrash, operationID: request.operationID)
+            results = await executor.run(
+                items, mode: .moveToTrash, operationID: request.operationID, allowPartial: false)
         case .irreversible:
-            results = await executor.run(items, mode: .irreversible, operationID: request.operationID)
+            results = await executor.run(
+                items, mode: .irreversible, operationID: request.operationID, allowPartial: false)
         case .dryRun:
-            results = await executor.run(items, mode: .moveToTrash, dryRun: true, operationID: request.operationID)
+            results = await executor.run(
+                items, mode: .moveToTrash, dryRun: true, operationID: request.operationID, allowPartial: false)
         }
         for (position, result) in results.enumerated() {
             outcomes[accepted[position].index] = result.outcome
@@ -260,6 +263,20 @@ public struct HelperService: Sendable {
         return response.outcomes.first ?? .notAttempted
     }
 
+    /// The helper accepts only directly installed, signed third-party apps and independently
+    /// reconstructs the complete job set after authorization. Never accept a free-form job target.
+    @concurrent public func stopAppServices(_ review: AppServiceStop, authorization: Data?) async -> LaunchItemChange {
+        guard review.needsHelper, let components = try? PathPolicy.components(of: review.path),
+            components.count == 2, components.first == "Applications", review.path.hasSuffix(".app"),
+            !ownPaths.contains(review.path), AppServiceStop.allowed(review.bundleID),
+            let team = ManagedAgents.teamIdentifier(of: review.path), !ManagedAgents.teamIdentifiers.contains(team),
+            HelperIdentity.satisfies(path: review.path, requirement: "anchor apple generic and ! (anchor apple)"),
+            AppServiceStop.discover(path: review.path, id: review.bundleID, uid: clientUID) == review
+        else { return .refused }
+        guard authorize(authorization) else { return .notAuthorized }
+        return await review.perform(uid: clientUID, runner: runner)
+    }
+
     /// Disables or enables a Mac-wide launch item. Only a plist directly in `/Library/LaunchAgents` or
     /// `/Library/LaunchDaemons`, exactly as the person reviewed it, with a valid non-Apple, non-managed label; and
     /// only after an administrator's password. The plist itself is never changed or moved, so this is reversible.
@@ -340,7 +357,7 @@ public struct HelperService: Sendable {
     }
 
     /// A small, regular property list file, read without following links.
-    private static func launchPlist(at path: String) -> [String: Any]? {
+    static func launchPlist(at path: String) -> [String: Any]? {
         var info = stat()
         guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_size < 1_000_000,
             let data = FileManager.default.contents(atPath: path)

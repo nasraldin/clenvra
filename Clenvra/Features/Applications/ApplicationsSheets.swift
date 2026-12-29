@@ -1,4 +1,6 @@
+import AppKit
 import ClenvraKit
+import ServiceManagement
 import SwiftUI
 
 struct ConfirmUninstallSheet: View {
@@ -61,6 +63,9 @@ struct BatchUninstallResultSheet: View {
             } else {
                 WorkspaceSheetHeading(title: Text("Removed \(result.removed.count) apps"), symbol: "app.badge")
             }
+            if result.skipped.contains(where: { $0.reason == .permissionDenied }) {
+                HelperSetupButton()
+            }
             if result.summary.removedPermanentlyCount > 0 {
                 Text(
                     "\(result.summary.removedPermanentlyCount) items were deleted for good, freeing about \(result.summary.permanentlyRemovedBytes.formatted(.byteCount(style: .file)))."
@@ -114,10 +119,7 @@ struct BatchUninstallResultSheet: View {
                 Text("\(result.summary.problems.count) items were skipped")
                     .font(.headline)
                 List(result.summary.problems, id: \.path) { problem in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(problem.reason.explanation)
-                        PathText(path: problem.path)
-                    }
+                    CleanupProblemRow(problem: problem)
                 }.workspaceScrolling(.native)
                     .frame(minHeight: 80, maxHeight: 160)
             }
@@ -143,8 +145,10 @@ extension AppsSession.SkipReason {
     /// Plain-language reason an app was kept.
     var explanation: LocalizedStringResource {
         switch self {
-        case .running: "Kept: it is open. Quit it and try again."
+        case .running: "Kept because the app or one of its background processes may still be running."
         case .protected: "Kept: it is part of macOS or Clenvra, or a security or management tool."
+        case .permissionDenied: "macOS denied access. Check System Helper and retry, or use the app’s own uninstaller."
+        case .removalFailed: "Clenvra couldn’t remove the app. See the skipped items below."
         case .changed: "Kept: it changed or moved after you checked it."
         case .backupFailed(let reason): "Kept: its backup failed (\(reason))."
         case .homebrewFailed(let reason): "Kept: Homebrew could not remove it (\(reason))."
@@ -179,28 +183,28 @@ struct ConfirmCompleteUninstallSheet: View {
             if let plans {
                 ForEach(plans) { plan in
                     if plan.id != plans.first?.id { Divider() }
-                    DeleteReviewRow(title: Text(verbatim: plan.app.name), bytes: plan.skip == nil ? plan.bytes : nil) {
+                    DeleteReviewRow(
+                        title: Text(verbatim: plan.app.reviewName), bytes: plan.skip == nil ? plan.bytes : nil
+                    ) {
                         AppIcon(path: plan.id, size: 28)
                     } details: {
                         planRows(plan)
                     }
                     if let skip = plan.skip {
-                        HStack {
-                            Text(skip.explanation).font(.callout).foregroundStyle(.secondary)
-                            Spacer()
-                            if skip == .running {
-                                QuitForReview(bundleID: plan.app.bundleIdentifier, path: plan.app.id) {
-                                    let refreshed = await session.uninstallPlans(
-                                        for: [plan.app], defaultsOnly: defaultsOnly)
-                                    if let value = refreshed.first,
-                                        let index = plans.firstIndex(where: { $0.id == plan.id })
-                                    {
-                                        self.plans?[index] = value
-                                    }
-                                    await session.refreshAvailability()
+                        if skip == .running {
+                            AppQuitForReview(app: plan.app) {
+                                let refreshed = await session.uninstallPlans(
+                                    for: [plan.app], defaultsOnly: defaultsOnly)
+                                if let value = refreshed.first,
+                                    let index = self.plans?.firstIndex(where: { $0.id == plan.id })
+                                {
+                                    self.plans?[index] = value
                                 }
-                            }
-                        }.padding(.bottom, 8)
+                                await session.refreshAvailability()
+                            }.padding(.bottom, 8)
+                        } else {
+                            Text(skip.explanation).font(.callout).foregroundStyle(.secondary).padding(.bottom, 8)
+                        }
                     }
                 }
             } else {
@@ -222,6 +226,12 @@ struct ConfirmCompleteUninstallSheet: View {
                 if backsUp {
                     PathText(path: backupFolder.path(percentEncoded: false)).font(.callout).foregroundStyle(.secondary)
                 }
+                if !session.helperAvailable && removable.contains(where: { $0.bundle?.mayNeedHelper == true }) {
+                    HStack {
+                        Label("Removing this app may require Clenvra’s helper.", systemImage: "lock.shield")
+                        HelperSetupButton()
+                    }.font(.callout)
+                }
                 if !defaultsOnly && removable.contains(where: { $0.source.uninstallLine != nil }) {
                     Text("Only permanent deletion runs uninstall commands or removes installer records.").font(.callout)
                 }
@@ -229,7 +239,9 @@ struct ConfirmCompleteUninstallSheet: View {
         } confirm: { mode in
             confirm(backsUp ? scope : nil, plans ?? [], mode)
         }
-        .task { plans = await session.uninstallPlans(for: apps, defaultsOnly: defaultsOnly) }
+        .task(id: session.helperAvailable) {
+            plans = await session.uninstallPlans(for: apps, defaultsOnly: defaultsOnly)
+        }
     }
 
     @ViewBuilder private func planRows(_ plan: AppsSession.UninstallPlan) -> some View {
@@ -357,5 +369,160 @@ struct NotUninstalledSheet: View {
             message: Text("The app is open, or it changed after you reviewed it. Quit it and try again."),
             symbol: "exclamationmark.triangle", informational: true, actionTitle: Text("Done")
         ) {}
+    }
+}
+
+extension InstalledApp {
+    /// Preview and production builds can share a display name.
+    var reviewName: String {
+        let file = url.deletingPathExtension().lastPathComponent
+        return file == name ? name : "\(name) (\(url.lastPathComponent))"
+    }
+}
+
+/// Review the actual blocker, including services that outlive the main application.
+struct AppQuitForReview: View {
+    let app: InstalledApp
+    let refresh: () async -> Void
+    @Environment(AppEnvironment.self) private var environment
+    @State private var services: AppServiceStop?
+    @State private var confirmServices = false
+    @State private var serviceResult: LaunchItemChange?
+    @State private var widgets: [WidgetProcess] = []
+    @State private var confirming = false
+    @State private var checking = false
+    @State private var attempted = false
+
+    var body: some View {
+        HStack {
+            if checking {
+                ProgressView().controlSize(.small)
+            } else if QuitRequest(bundleID: app.bundleIdentifier, path: app.id) != nil {
+                Text(AppsSession.SkipReason.running.explanation)
+                Spacer()
+                QuitForReview(bundleID: app.bundleIdentifier, path: app.id) { await recheck() }
+            } else if let services {
+                serviceControls(services)
+            } else if !widgets.isEmpty {
+                Text(
+                    attempted
+                        ? "The widget is still active. Remove it from your desktop or Notification Center, then check again."
+                        : "The app is closed, but its widget is running.")
+                Spacer()
+                Button("Stop Widget…") { confirming = true }
+                    .accessibilityIdentifier("widget.stop." + app.id)
+                if attempted { checkAgain }
+            } else {
+                VStack(alignment: .leading) {
+                    Text("A background process may still be using this app.")
+                    loginItems
+                }
+                Spacer()
+                checkAgain
+            }
+        }
+        .font(.callout)
+        .task(id: app.id) {
+            attempted = false
+            await loadProcesses()
+        }
+        .workspaceSheet(isPresented: $confirmServices) {
+            if let services {
+                WorkspaceDecision(
+                    title: Text("Stop background services for \(app.reviewName)?"),
+                    message: Text(
+                        "\(services.names.joined(separator: ", "))\n\nClenvra will unload these services and check again. System services affect all users and require administrator approval. Nothing will be deleted."
+                    ),
+                    symbol: "power", identifier: "services.stop", actionTitle: Text("Stop Services")
+                ) {
+                    checking = true
+                    Task { await stop(services) }
+                }
+            }
+        }
+        .workspaceSheet(isPresented: $confirming) {
+            WorkspaceDecision(
+                title: Text("Stop the widget for \(app.reviewName)?"),
+                message: Text(
+                    "Clenvra will ask this app’s widget to stop and check again. macOS may restart it. Nothing will be deleted."
+                ),
+                symbol: "power", identifier: "widget.stop", actionTitle: Text("Stop Widget")
+            ) {
+                let reviewed = widgets
+                Task {
+                    checking = true
+                    attempted = true
+                    for widget in reviewed { widget.requestStop() }
+                    for _ in 0..<20 {
+                        if !reviewed.contains(where: \.isRunning) { break }
+                        try? await Task.sleep(for: .milliseconds(150))
+                    }
+                    await recheck()
+                }
+            }
+        }
+    }
+
+    private var checkAgain: some View {
+        Button("Check Again") { Task { await recheck() } }
+    }
+
+    private var loginItems: some View {
+        Button("Open Login Items & Extensions") { SMAppService.openSystemSettingsLoginItems() }
+    }
+
+    private func serviceControls(_ services: AppServiceStop) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label("Background services are running", systemImage: "gearshape.2")
+            Text(verbatim: services.names.joined(separator: ", ")).foregroundStyle(.secondary)
+            if let serviceResult {
+                switch serviceResult {
+                case .notAuthorized: Text("Administrator approval was cancelled or denied.")
+                case .changedSinceReview: Text("The services changed. Review them again before stopping them.")
+                case .refused, .failed, .done:
+                    Text(
+                        "Services are still running. Turn off background activity for this app in Login Items, then check again."
+                    )
+                    loginItems
+                }
+            }
+            HStack {
+                if services.needsHelper && !environment.helperAvailable {
+                    HelperSetupButton()
+                } else {
+                    Button("Stop Services…") { confirmServices = true }
+                        .accessibilityIdentifier("services.stop." + app.id)
+                }
+                checkAgain
+            }
+        }.fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func stop(_ reviewed: AppServiceStop) async {
+        if reviewed.needsHelper {
+            serviceResult = (try? await environment.helper.stopAppServices(reviewed)) ?? .failed
+        } else {
+            serviceResult = await reviewed.stopUserAgents()
+        }
+        if serviceResult == .done { await reviewed.waitForExit() }
+        await recheck()
+    }
+
+    private func loadProcesses() async {
+        let selected = app
+        let found = await Task.detached {
+            (WidgetProcess.running(in: selected.id), AppServiceStop.review(selected))
+        }.value
+        guard !Task.isCancelled else { return }
+        widgets = found.0
+        services = found.1
+    }
+
+    private func recheck() async {
+        checking = true
+        defer { checking = false }
+        environment.ownership.invalidateProcesses()
+        await loadProcesses()
+        await refresh()
     }
 }

@@ -46,7 +46,7 @@ struct LeftoversView: View {
                 ) { mode in
                     isConfirming = false
                     Task {
-                        feedback.cleanup(await session.removeLeftovers(mode: mode))
+                        feedback.cleanup(await feedback.removing { await session.removeLeftovers(mode: mode) })
                     }
                 }
             }
@@ -212,7 +212,7 @@ struct LeftoversView: View {
                         EvidenceText(evidence: evidence)
                     }
                     if item.containsProtectedItem {
-                        Text("Contains protected files, such as keys, so it can't be removed.")
+                        Text("Protected files will stay in place. Only eligible contents will be removed.")
                             .foregroundStyle(.secondary)
                     }
                     if item.handling == .revealOnly {

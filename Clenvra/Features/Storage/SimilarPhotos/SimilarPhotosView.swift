@@ -14,7 +14,10 @@ struct SimilarPhotosView: View {
         feedback.scan(
             .similarPhotos,
             count: Set(session.groups.flatMap(\.photos).map(\.path) + session.lowQualityPhotos.map(\.path)).count,
-            bytes: session.markedBytes, skipped: session.skipped.count, cancelled: !session.lastScanWasComplete)
+            bytes: session.markedBytes,
+            skipped: session.skipped.sorted { $0.key < $1.key }.map {
+                ScanIssue(path: $0.key, reason: String(localized: $0.value.explanation))
+            }, cancelled: !session.lastScanWasComplete)
     }
     let session: SimilarPhotosSession
 
@@ -42,7 +45,7 @@ struct SimilarPhotosView: View {
             .workspaceSheet(isPresented: $isConfirming) {
                 ConfirmCleanupSheet(paths: session.marked, bytes: session.markedBytes, symbol: "photo") { mode in
                     isConfirming = false
-                    Task { feedback.cleanup(await session.moveMarkedToTrash(mode: mode)) }
+                    Task { feedback.cleanup(await feedback.removing { await session.moveMarkedToTrash(mode: mode) }) }
                 }
             }
             .quickLookPreview($previewURL, in: previewURLs)

@@ -256,7 +256,9 @@ public enum AppBackup {
                     path: original, ruleRoot: (original as NSString).deletingLastPathComponent,
                     expected: FileSnapshot(info), ownerBundleID: manifest.bundleID, freedBytes: 0,
                     section: .applications)
-                let outcome = await trash.run([current], mode: .moveToTrash, operationID: operationID).first?.outcome
+                let outcome = await trash.run(
+                    [current], mode: .moveToTrash, operationID: operationID, allowPartial: false
+                ).first?.outcome
                 guard let outcome, outcome.isMovedToTrash else {
                     result.notReplaced.append(.init(path: original, reason: outcome ?? .notAttempted))
                     continue

@@ -10,7 +10,7 @@ public enum Risk: Sendable, Hashable, Codable {
 
 /// User-facing grouping of rules; drives section and sidebar grouping in the UI.
 public enum CleanupCategory: String, Sendable, Hashable, Codable, CaseIterable {
-    case appCaches, logs, crashReports, installers, deviceBackups, trash, browserCaches
+    case appCaches, logs, crashReports, installers, deviceBackups, deviceUpdates, trash, browserCaches
     /// Outside the home folder; removed through the privileged helper (M13).
     case systemCaches, systemLogs
     case mailAttachments, temporaryFiles, emptyFolders
@@ -26,7 +26,7 @@ extension CleanupCategory {
         switch self {
         case .xcode, .simulators, .packageCaches, .projectArtifacts, .ideCaches, .containers, .aiModels:
             .developer
-        case .appCaches, .logs, .crashReports, .installers, .deviceBackups, .trash, .browserCaches,
+        case .appCaches, .logs, .crashReports, .installers, .deviceBackups, .deviceUpdates, .trash, .browserCaches,
             .systemCaches, .systemLogs, .mailAttachments, .temporaryFiles, .emptyFolders, .custom:
             .cleanup
         }
@@ -60,6 +60,7 @@ public struct Age: Sendable, Hashable, Codable {
 
 /// What inside the root is offered.
 public enum Selection: Sendable, Hashable {
+    case browserProfileCaches([Browser])
     case temporaryXcodeCaches
     /// Each direct child of the root is one item (e.g. one cache folder per app), except names that more
     /// specific rules own. When `minimumAge` is specified, items modified more recently are left alone.
@@ -73,7 +74,7 @@ public enum Selection: Sendable, Hashable {
     case matchingFiles(pattern: String, minimumAge: Age?, maximumDepth: Int)
     /// Build-output folders inside code projects (up to `maximumDepth` folders deep). A folder is offered only when
     /// one of its kind's marker files sits next to it; projects active within `inactivity` are offered for review only.
-    case projectArtifacts([ArtifactKind], inactivity: Age, maximumDepth: Int)
+    case projectArtifacts([ArtifactKind], inactivity: Age, maximumDepth: Int, measureMatchesOnly: Bool = false)
     /// Folders with no files at any depth (only empty subfolders or `.DS_Store`), never the root itself.
     case emptyFolders(maximumDepth: Int = 10)
 }

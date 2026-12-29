@@ -3,6 +3,7 @@ import SwiftUI
 /// Destination order within each sidebar and Go menu group.
 enum AppSection: String, CaseIterable, Identifiable, Hashable {
     case overview
+    case smartClean
     case cleanup
     case browserData
     case developer
@@ -67,7 +68,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     var group: Group {
         switch self {
         case .overview, .activity: .summary
-        case .cleanup, .browserData, .recentItems, .appRecentItems: .cleanUp
+        case .smartClean, .cleanup, .browserData, .recentItems, .appRecentItems: .cleanUp
         case .largeFiles, .downloads, .duplicates, .similarPhotos, .otherClutter: .files
         case .storage, .disks, .diskHealth, .snapshots: .storage
         case .applications, .leftovers, .extensions, .startup: .applications
@@ -80,6 +81,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     var title: LocalizedStringResource {
         switch self {
         case .overview: "Overview"
+        case .smartClean: "Smart Clean"
         case .cleanup: "System Junk"
         case .browserData: "Browser Cleanup"
         case .developer: "Developer Junk"
@@ -110,6 +112,7 @@ enum AppSection: String, CaseIterable, Identifiable, Hashable {
     var symbol: String {
         switch self {
         case .overview: "house"
+        case .smartClean: "wand.and.stars"
         case .cleanup: "sparkles"
         case .browserData: "globe"
         case .developer: "hammer"

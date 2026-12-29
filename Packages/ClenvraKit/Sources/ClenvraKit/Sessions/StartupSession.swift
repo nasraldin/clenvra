@@ -269,7 +269,7 @@ public final class StartupSession {
         let deletion = DeletionItem(
             path: item.plistPath, ruleRoot: (item.plistPath as NSString).deletingLastPathComponent,
             expected: snapshot, ownerBundleID: nil, freedBytes: 0, section: .startup)
-        let outcome = await deleter.run([deletion], mode: mode).first?.outcome ?? .notAttempted
+        let outcome = await deleter.run([deletion], mode: mode, allowPartial: false).first?.outcome ?? .notAttempted
         guard outcome.isMovedToTrash || outcome == .removedPermanently else { return .refused(outcome) }
         items.removeAll { $0.id == item.id }
         return .removed

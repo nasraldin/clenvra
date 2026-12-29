@@ -14,9 +14,10 @@ struct BrowserDataView: View {
         let items: [BrowserDataItem]
     }
     @State private var request: Request?
-    @State private var activeMode = DeletionMode.moveToTrash
+    @Environment(AppEnvironment.self) private var environment
+    @State private var diskAccess = FullDiskAccess.Status.unknown
 
-    @State private var expanded: Set<Browser> = []
+    private var expansion = ExpandedGroups("browserData", opensByDefault: false)
     @State private var scanTask: Task<Void, Never>?
     @State private var installed: [Browser: NSImage] = [:]
 
@@ -32,7 +33,7 @@ struct BrowserDataView: View {
             case .scanning:
                 ScanProgressPage(
                     title: Text("Scanning your browsers…"),
-                    fraction: Double(session.completedBrowsers) / Double(Browser.allCases.count),
+                    fraction: Double(session.completedBrowsers) / Double(session.browsers.count),
                     stopTitle: "Cancel",
                     stop: scanTask == nil
                         ? nil
@@ -42,7 +43,7 @@ struct BrowserDataView: View {
                         }
                 ) { EmptyView() }
             case .cleaning:
-                ProgressView(activeMode == .irreversible ? "Deleting permanently…" : "Moving to the Trash…")
+                ScanProgressPage("Removing selected items…", symbol: "trash")
             case .ready:
                 results
                 footer
@@ -50,11 +51,6 @@ struct BrowserDataView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onAppear {
-            for browser in Browser.allCases {
-                if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser.bundleIdentifier) {
-                    installed[browser] = IconCache.shared.icon(forFile: url.path(percentEncoded: false))
-                }
-            }
             if session.phase == .ready { Task { await refreshOwnerStates() } }
         }
         .onDisappear {
@@ -78,12 +74,15 @@ struct BrowserDataView: View {
     }
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
-        WorkspaceToolbarItem {
+        WorkspaceToolbarGroup {
             Button(action: start) {
                 ToolbarLabel(title: session.phase == .idle ? "Scan Browsers" : "Rescan", symbol: "arrow.clockwise")
             }
             .keyboardShortcut("r")
             .disabled(session.phase == .scanning || session.phase == .cleaning)
+
+            ExpandAllButton(allExpanded: expansion.allBinding(browsers.map(\.rawValue)))
+                .disabled(session.phase != .ready || browsers.isEmpty)
         }
     }
 
@@ -103,6 +102,14 @@ struct BrowserDataView: View {
                 Text("Review browser data").font(.title.bold())
                 Text("Removing cookies or site data signs you out of websites.").foregroundStyle(Color.supportingText)
             }.padding(.bottom, WorkspaceLayout.gap)
+            if session.skipped.contains(where: { $0.reason == .permissionDenied }) {
+                HStack {
+                    Text("If you changed access, quit and reopen Clenvra before scanning again.")
+                    if diskAccess == .notGranted, let url = FullDiskAccess.settingsURL {
+                        Button("Open Privacy & Security") { NSWorkspace.shared.open(url) }
+                    }
+                }.font(.callout).padding(.bottom, 8)
+            }
             Divider()
             if browsers.isEmpty && !searchText.isEmpty {
                 EmptySearchPage(query: searchText)
@@ -139,28 +146,26 @@ struct BrowserDataView: View {
                     if session.selection.contains(item.path) != value { session.toggle(item.path) }
                 })
         }
-        let open = expanded.contains(browser)
+        let expanded = expansion.binding(browser.rawValue) { browsers.map(\.rawValue) }
+        let open = expanded.wrappedValue
         let issues = skipped(for: browser)
+        let hasProfiles = session.profiles.contains { $0.browser == browser }
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: TableRowLayout.gap) {
-                if !items.isEmpty || !issues.isEmpty {
-                    TableDisclosureButton(
-                        name: Text(verbatim: browser.displayName),
-                        expanded: Binding(
-                            get: { expanded.contains(browser) },
-                            set: { value in
-                                if value { expanded.insert(browser) } else { expanded.remove(browser) }
-                            })
-                    )
+                TableDisclosureButton(name: Text(verbatim: browser.displayName), expanded: expanded)
                     .accessibilityIdentifier("browserData.details." + browser.rawValue)
-                }
                 TableCheck(label: Text(verbatim: browser.displayName), checks: bindings)
                     .accessibilityIdentifier("browserData.select." + browser.rawValue)
                 BrowserIcon(image: installed[browser], size: 28)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(verbatim: browser.displayName).font(.headline)
                     if items.isEmpty {
-                        Text(issues.isEmpty ? "Nothing found" : "Access limited").foregroundStyle(Color.supportingText)
+                        Text(
+                            issues.isEmpty
+                                ? "Nothing found"
+                                : issues.contains { $0.reason == .permissionDenied }
+                                    ? "Access limited" : "Some items skipped"
+                        ).foregroundStyle(Color.supportingText)
                     } else {
                         HStack(spacing: 6) {
                             Text("\(items.count) items")
@@ -176,25 +181,18 @@ struct BrowserDataView: View {
                 ownerState: ownerStates[browser], rescan: start
             )
             .padding(.leading, TableRowLayout.indent)
-            if !open && !issues.isEmpty && !items.isEmpty {
+            if !open && issues.contains(where: { $0.reason == .permissionDenied }) && !items.isEmpty {
                 Label("Access limited", systemImage: "lock").foregroundStyle(Color.supportingText).font(.callout)
                     .padding(
                         .leading, 34)
             }
-            if !open && available.contains(where: { $0.removesBookmarks }) {
-                Label {
-                    Text(BrowserDataGroup.bookmarksWarning)
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                }
-                .font(.callout).padding(.leading, TableRowLayout.indent)
-            }
-            if open && !items.isEmpty {
+            if open && (!items.isEmpty || hasProfiles) {
                 VStack(alignment: .leading, spacing: 10) {
                     ForEach(profiles(of: browser)) { profile in
                         if showsProfileNames(of: browser) {
                             Text(verbatim: profile.profile.name).font(.headline).foregroundStyle(Color.supportingText)
                         }
+                        if profile.groups.isEmpty { Text("Nothing found").foregroundStyle(Color.supportingText) }
                         ForEach(profile.groups) { group in
                             BrowserDataRow(group: group, session: session).frame(minHeight: 42)
                             if group.id != profile.groups.last?.id { Divider() }
@@ -235,22 +233,20 @@ struct BrowserDataView: View {
 
     // MARK: - Data
 
-    /// Browsers that exist on this Mac: those with data, and those whose data could not be read.
+    /// Show discovered profiles, cleanup data and scan issues. Installation alone is insufficient.
     private var browsers: [Browser] {
-        let found = Set(session.groups.map(\.browser)).union(
-            session.skipped.compactMap { Browser(skippedPath: $0.path) })
         let query = AppSearch.normalized(searchText)
-        return Browser.allCases.filter { browser in
-            guard found.contains(browser) || installed[browser] != nil else { return false }
-            let names = session.groups.filter { $0.browser == browser }.flatMap {
-                [$0.profile.name, String(localized: $0.dataType.title)]
-            }
+        return session.browsers.filter { browser in
+            let profiles = session.profiles.filter { $0.browser == browser }
+            let groups = session.groups.filter { $0.browser == browser }
+            guard !profiles.isEmpty || !groups.isEmpty || !skipped(for: browser).isEmpty else { return false }
+            let names = profiles.map(\.name) + groups.map { String(localized: $0.dataType.title) }
             return query.isEmpty || AppSearch.matches(query, any: [browser.displayName] + names)
         }
     }
 
     private func profiles(of browser: Browser) -> [ProfileGroups] {
-        var result: [ProfileGroups] = []
+        var result = session.profiles.filter { $0.browser == browser }.map { ProfileGroups(profile: $0, groups: []) }
         for group in session.groups where group.browser == browser {
             if let index = result.firstIndex(where: { $0.profile == group.profile }) {
                 result[index].groups.append(group)
@@ -266,17 +262,18 @@ struct BrowserDataView: View {
     }
 
     private func showsProfileNames(of browser: Browser) -> Bool {
-        let profiles = Set(session.groups.filter { $0.browser == browser }.map(\.profile))
+        let profiles = profiles(of: browser).map(\.profile)
         return profiles.count > 1 || profiles.contains { $0.name != browser.displayName }
     }
 
     private func skipped(for browser: Browser) -> [SkippedPath] {
-        session.skipped.filter { Browser(skippedPath: $0.path) == browser }
+        session.issues[browser] ?? []
     }
 
-    /// The engine marks a browser's data as in use while it is open (or when Clenvra cannot tell).
+    /// Safari sync can hold individual files after quit. Only mark those rows as in use.
     private func isBlocked(_ browser: Browser) -> Bool {
-        session.groups.contains { group in
+        if browser == .safari && ownerStates[browser] == .notRunning { return false }
+        return session.groups.contains { group in
             group.browser == browser && group.items.contains { $0.status == .inUse }
         }
     }
@@ -290,11 +287,13 @@ struct BrowserDataView: View {
     private func rescan() async {
         guard session.phase == .idle || session.phase == .ready else { return }
         clearSelection()
+        environment.ownership.invalidateProcesses()
         await session.scan()
         guard !Task.isCancelled else { return }
         feedback.scan(
             .browserData, count: session.items.count,
-            bytes: session.items.reduce(0) { $0 + $1.candidate.reclaimableSize }, skipped: session.skipped.count)
+            bytes: session.items.reduce(0) { $0 + $1.candidate.reclaimableSize },
+            skipped: session.skipped.map { ScanIssue($0) })
         // The engine keeps earlier choices that are still available; this screen never carries a choice over.
         clearSelection()
         await refreshOwnerStates()
@@ -305,8 +304,7 @@ struct BrowserDataView: View {
             feedback.show(.failure, "Cleanup failed", String(localized: "The selection changed. Review it again."))
             return
         }
-        activeMode = mode
-        let summary = await session.clean(mode: mode)
+        let summary = await feedback.removing { await session.clean(mode: mode) }
         clearSelection()
         await refreshOwnerStates()
         feedback.cleanup(summary)
@@ -317,7 +315,14 @@ struct BrowserDataView: View {
     }
 
     private func refreshOwnerStates() async {
-        let browsers = Browser.allCases
+        diskAccess = await FullDiskAccess.currentStatus(home: environment.home)
+        let browsers = session.browsers
+        installed.removeAll()
+        for browser in browsers {
+            if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: browser.bundleIdentifier) {
+                installed[browser] = IconCache.shared.icon(forFile: url.path(percentEncoded: false))
+            }
+        }
         let ownerState = ownerState
         ownerStates = await Task.detached {
             Dictionary(uniqueKeysWithValues: browsers.map { ($0, ownerState($0.bundleIdentifier)) })
@@ -362,18 +367,10 @@ private struct BrowserNotes: View {
         if skipped.contains(where: { $0.reason == .permissionDenied }) {
             VStack(alignment: .leading, spacing: 6) {
                 note(symbol: "lock") {
-                    if browser == .safari {
-                        Text("macOS protects Safari's data. Allow Full Disk Access for Clenvra, then rescan.")
-                    } else {
-                        Text("macOS did not allow access to some \(browser.displayName) data.")
-                    }
+                    Text("macOS did not allow access to some \(browser.displayName) data.")
                 }
-                if let url = FullDiskAccess.settingsURL {
-                    Button {
-                        NSWorkspace.shared.open(url)
-                    } label: {
-                        Text("Open Privacy & Security")
-                    }
+                if let denied = skipped.first(where: { $0.reason == .permissionDenied }) {
+                    PathText(path: denied.path).font(.callout).textSelection(.enabled)
                 }
             }
         }
@@ -431,7 +428,9 @@ private struct BrowserDataRow: View {
                         }
                         .font(.callout)
                     }
-                    if available.isEmpty && !group.items.contains(where: { $0.status == .inUse }) {
+                    if group.browser == .safari && group.items.contains(where: { $0.status == .inUse }) {
+                        Text("In use").font(.callout).foregroundStyle(Color.supportingText)
+                    } else if available.isEmpty && !group.items.contains(where: { $0.status == .inUse }) {
                         Text("macOS does not allow removing this.")
                             .font(.callout)
                             .foregroundStyle(Color.supportingText)

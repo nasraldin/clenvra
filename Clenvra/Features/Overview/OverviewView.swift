@@ -83,6 +83,13 @@ struct OverviewView: View {
                 VStack(spacing: layout.gap) {
                     if fullDiskAccess == .notGranted { fullDiskAccessNote(layout) }
                     MacHeader(volume: startupVolume) {
+                        Button {
+                            navigate(.smartClean)
+                        } label: {
+                            Label("Smart Clean", systemImage: AppSection.smartClean.symbol)
+                        }
+                        .controlSize(layout.compact ? .regular : .large)
+                        .accessibilityIdentifier("overview.smartClean")
                         if hasUnscannedAreas {
                             Button {
                                 startScan(rescan: false)
@@ -215,7 +222,10 @@ struct OverviewView: View {
         guard !areas.isEmpty else { return }
         Task {
             await OverviewArea.run(areas, in: environment)
-            let completed = areas.filter { $0.state(in: environment) == .done }.count
+            let unfinished = areas.filter { $0.state(in: environment) != .done }.map {
+                ScanIssue(source: String(localized: $0.title), reason: String(localized: "Scan incomplete"))
+            }
+            let completed = areas.count - unfinished.count
             let scans = areas.compactMap { area -> CleanupSession? in
                 switch area {
                 case .cleanup: environment.cleanupSession
@@ -229,11 +239,12 @@ struct OverviewView: View {
                 feedback.show(
                     completed == areas.count ? .success : .partial,
                     completed == areas.count ? "Scan complete" : "Scan incomplete",
-                    String(localized: "\(completed) areas scanned"))
+                    String(localized: "\(completed) areas scanned"),
+                    report: unfinished.isEmpty ? nil : .scan(.overview, unfinished))
             } else {
                 feedback.scan(
                     .overview, count: items.count, bytes: items.reduce(0) { $0 + $1.reclaimableSize },
-                    skipped: groups.reduce(areas.count - completed) { $0 + $1.skipped.count })
+                    skipped: unfinished + ScanIssue.rules(groups))
             }
             await refreshVolumes()
         }

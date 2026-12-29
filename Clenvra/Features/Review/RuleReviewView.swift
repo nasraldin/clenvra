@@ -23,6 +23,7 @@ struct RuleReviewView<MoreActions: View>: View {
     @State private var sortOrder = [KeyPathComparator(\ReviewRow.size, order: .reverse)]
     @State private var searchText = ""
     private var query: String { AppSearch.normalized(searchText) }
+    @State private var showsUnavailable = false
     @State private var showsInspector = false
     @State private var isConfirming = false
     @State private var shownSummary: ShownSummary?
@@ -38,39 +39,80 @@ struct RuleReviewView<MoreActions: View>: View {
         self.introduction = introduction
         self.exclude = exclude
         self.moreActions = moreActions()
-        groups = ExpandedGroups(section.rawValue)
+        groups = ExpandedGroups(section.rawValue, opensByDefault: section != .smartClean)
     }
 
     var body: some View {
-        content
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .workspaceFooter {
-                if !session.groups.isEmpty && !isScanning { statusBar }
-            }
-            .pageSearch(text: $searchText, prompt: "Search by Name or Location", section: section)
-            .workspaceToolbar { toolbar }
-            .animation(nil, value: showsInspector)
-            .detailsPanel(isPresented: $showsInspector) {
-                ReviewInspector(candidates: highlightedCandidates, session: session)
-            }
-            .workspaceSheet(isPresented: $isConfirming) {
-                RuleDeleteReview(session: session) { mode in
-                    isConfirming = false
-                    Task { feedback.cleanup(await session.clean(mode: mode)) }
+        VStack(spacing: 8) {
+            if section == .smartClean {
+                if session.phase == .ready {
+                    let count = session.unavailableGroups.reduce(0) { $0 + $1.candidates.count }
+                    if count > 0 {
+                        HStack {
+                            if showsUnavailable {
+                                Text("Unavailable items are excluded from cleanup.").foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Button {
+                                showsUnavailable.toggle()
+                                highlighted.removeAll()
+                                searchText = ""
+                            } label: {
+                                if showsUnavailable {
+                                    Text("Back to Cleanup")
+                                } else {
+                                    Text("View Unavailable Items (\(count))")
+                                }
+                            }
+                            .accessibilityIdentifier("smartClean.unavailable")
+                        }
+                    }
                 }
             }
-            .workspaceSheet(item: $shownSummary) { shown in
-                CleanupResultSheet(summary: shown.summary, isPreview: shown.isPreview)
+            content
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onChange(of: session.lastScanned) { showsUnavailable = false }
+        .workspaceFooter {
+            if !showsUnavailable && !session.reviewGroups.isEmpty && !isScanning { statusBar }
+        }
+        .pageSearch(text: $searchText, prompt: "Search by Name or Location", section: section)
+        .workspaceToolbar { toolbar }
+        .animation(nil, value: showsInspector)
+        .detailsPanel(isPresented: $showsInspector) {
+            ReviewInspector(candidates: highlightedCandidates, session: session)
+        }
+        .workspaceSheet(isPresented: $isConfirming) {
+            RuleDeleteReview(session: session, smartClean: section == .smartClean) { mode in
+                isConfirming = false
+                Task { feedback.cleanup(await feedback.removing { await session.clean(mode: mode) }) }
             }
+        }
+        .workspaceSheet(item: $shownSummary) { shown in
+            CleanupResultSheet(summary: shown.summary, isPreview: shown.isPreview)
+        }
     }
 
     // MARK: - Content
 
     private var content: some View {
-        table
-            .accessibilityIdentifier("review.results")
-            .accessibilityLabel(Text(section.title))
-            .pageState(isShown: showsState) { state }
+        VStack(spacing: 8) {
+            if !isBusy && !session.helperAvailable
+                && visibleGroups.contains(where: {
+                    $0.candidates.contains(where: session.requiresHelper)
+                })
+            {
+                HStack {
+                    Label("System caches and logs require Clenvra’s helper.", systemImage: "lock.shield")
+                    Spacer()
+                    HelperSetupButton()
+                }.font(.callout).padding(.horizontal, 8)
+            }
+            table
+        }
+        .accessibilityIdentifier("review.results")
+        .accessibilityLabel(Text(section.title))
+        .pageState(isShown: showsState) { state }
     }
 
     /// Before the first scan, while the first results come in, and when nothing is listed.
@@ -91,6 +133,20 @@ struct RuleReviewView<MoreActions: View>: View {
                 Text("\(completed) of \(total) locations").foregroundStyle(Color.supportingText)
             }
             .accessibilityIdentifier("review.scanning")
+        } else if query.isEmpty && session.groups.contains(where: { !$0.skipped.isEmpty }) {
+            ContentUnavailableView {
+                Label("Scan incomplete", systemImage: "exclamationmark.triangle")
+            } actions: {
+                Button("Details") { feedback.openSkipped(section, issues: ScanIssue.rules(session.groups)) }
+            }
+            .accessibilityIdentifier("review.results")
+        } else if query.isEmpty && !session.unavailableGroups.isEmpty {
+            ContentUnavailableView {
+                Label("No files ready to clean", systemImage: "checkmark.circle")
+            } description: {
+                Text("Review unavailable items to see why they were kept. Quit open apps and rescan to check again.")
+            }
+            .accessibilityIdentifier("review.results")
         } else if query.isEmpty {
             ContentUnavailableView {
                 Label {
@@ -136,7 +192,9 @@ struct RuleReviewView<MoreActions: View>: View {
             .width(compact ? 72 : 88)
 
             TableColumn(Text("Status")) { row in
-                if let candidate = row.candidate {
+                if row.command != nil {
+                    Text("Safe").foregroundStyle(.secondary)
+                } else if let candidate = row.candidate {
                     if candidate.status == .inUse, let id = candidate.ownerBundleID {
                         QuitForReview(bundleID: id, compact: true) {
                             guard !isBusy else { return }
@@ -179,14 +237,30 @@ struct RuleReviewView<MoreActions: View>: View {
     }
 
     @ViewBuilder private func checkbox(for row: ReviewRow) -> some View {
-        if let candidate = row.candidate {
-            if session.canSelect(candidate) {
+        if row.category == .packageCaches && section == .smartClean {
+            let ids = row.command.map { [$0.id] } ?? matchingCommands.map(\.id)
+            TableCheck(
+                label: row.command == nil ? Text("Developer Tools") : Text(verbatim: row.name), ids: ids,
+                selected: Binding(get: { session.checkedCommands }, set: session.setCommands))
+        } else if let candidate = row.candidate {
+            if session.requiresHelper(candidate) && !session.helperAvailable {
+                lockedCheck
+            } else if session.canSelect(candidate) {
                 TableCheck(label: Text("Include \(candidate.name)"), checks: [checkedBinding(candidate)])
             }
-        } else if let group = session.groups.first(where: { $0.category == row.category }) {
+        } else if let group = displayedGroups.first(where: { $0.category == row.category }) {
             let checks = matches(in: group).filter(session.canSelect).map(checkedBinding)
-            TableCheck(label: Text("Include all \(Text(group.category.title))"), checks: checks)
+            if checks.isEmpty && !session.helperAvailable && group.candidates.contains(where: session.requiresHelper) {
+                lockedCheck
+            } else {
+                TableCheck(label: Text("Include all \(Text(group.category.title))"), checks: checks)
+            }
         }
+    }
+
+    private var lockedCheck: some View {
+        Toggle("Requires System Helper", isOn: .constant(false))
+            .toggleStyle(.checkbox).labelsHidden().disabled(true).help("Requires System Helper")
     }
 
     @ViewBuilder private func contextMenu(for ids: Set<ReviewRow.ID>) -> some View {
@@ -245,8 +319,8 @@ struct RuleReviewView<MoreActions: View>: View {
             .help(Text("Look for items again (⌘R)"))
             .disabled(isBusy)
 
-            ExpandAllButton(allExpanded: groups.allBinding(session.groups.map(\.category.rawValue)))
-                .disabled(session.groups.isEmpty)
+            ExpandAllButton(allExpanded: groups.allBinding(displayedGroups.map(\.category.rawValue)))
+                .disabled(displayedGroups.isEmpty)
 
             Menu {
                 Button {
@@ -254,7 +328,7 @@ struct RuleReviewView<MoreActions: View>: View {
                 } label: {
                     Text("Preview Cleanup")
                 }
-                .disabled(isBusy || session.selection.isEmpty)
+                .disabled(showsUnavailable || isBusy || session.selectedCount == 0)
                 moreActions
             } label: {
                 ToolbarLabel(title: "More", symbol: "ellipsis")
@@ -267,8 +341,10 @@ struct RuleReviewView<MoreActions: View>: View {
 
         WorkspaceToolbarItem {
             PrimaryActionButton(
+                title: section == .smartClean ? "Review Cleanup…" : "Delete…",
+                symbol: section == .smartClean ? section.symbol : "trash",
                 help: "Review selected items (⌘⌫)",
-                isDisabled: isBusy || session.selection.isEmpty
+                isDisabled: showsUnavailable || isBusy || session.selectedCount == 0
             ) {
                 isConfirming = true
             }
@@ -279,7 +355,36 @@ struct RuleReviewView<MoreActions: View>: View {
         }
     }
 
-    private var statusBar: some View {
+    @ViewBuilder private var statusBar: some View {
+        if section == .smartClean {
+            SelectionFooter(
+                title: session.selectedCount == 0
+                    ? "Select None" : session.usesRecommendations ? "Recommended Selection" : "Custom Selection",
+                count: session.selectedCount, bytes: session.selectedBytes,
+                menuID: "smartClean.presets", deleteID: "smartClean.review",
+                actionTitle: "Review Cleanup…", symbol: section.symbol, review: { isConfirming = true }
+            ) {
+                Button("Recommended Selection") { session.restoreRecommendations() }
+                    .disabled(session.recommendedPaths.isEmpty && session.commands.isEmpty)
+                if session.reviewGroups.contains(where: { $0.category == .trash }) {
+                    Button("Trash Only") {
+                        for path in session.selection { session.toggle(path) }
+                        session.setCommands([])
+                        session.setSelected(true, category: .trash)
+                    }
+                }
+                Button("Select None") {
+                    session.setCommands([])
+                    for path in session.selection { session.toggle(path) }
+                }
+            }
+            .disabled(isBusy)
+        } else {
+            standardFooter
+        }
+    }
+
+    private var standardFooter: some View {
         let paths = session.groups.flatMap { matches(in: $0) }.filter(session.canSelect).map(\.path)
         return TableSelectionFooter(
             page: section.rawValue, selected: session.selection, eligible: Set(paths),
@@ -302,9 +407,24 @@ struct RuleReviewView<MoreActions: View>: View {
         }
     }
 
+    private var displayedGroups: [CleanupSession.Group] {
+        showsUnavailable ? session.unavailableGroups : session.reviewGroups
+    }
+
     /// Groups with at least one item matching the search.
     private var visibleGroups: [CleanupSession.Group] {
-        session.groups.filter { !matches(in: $0).isEmpty }
+        displayedGroups.filter { !$0.commands.isEmpty ? !matchingCommands.isEmpty : !matches(in: $0).isEmpty }
+    }
+
+    private var matchingCommands: [ToolStorage] {
+        session.commands.filter { row in
+            AppSearch.matches(
+                query,
+                any: [
+                    String(localized: "Developer Tools"), String(localized: row.tool), row.location,
+                    row.cleanup?.summary,
+                ])
+        }
     }
 
     private func matches(in group: CleanupSession.Group) -> [CleanupCandidate] {
@@ -314,13 +434,14 @@ struct RuleReviewView<MoreActions: View>: View {
     }
 
     private func sortedRows(of group: CleanupSession.Group) -> [ReviewRow] {
-        matches(in: group).map { ReviewRow(candidate: $0, category: group.category) }.sorted(using: sortOrder)
+        if !group.commands.isEmpty { return matchingCommands.map { ReviewRow(command: $0) }.sorted(using: sortOrder) }
+        return matches(in: group).map { ReviewRow(candidate: $0, category: group.category) }.sorted(using: sortOrder)
     }
 
     private var highlightedCandidates: [CleanupCandidate] { candidates(for: highlighted) }
 
     private func candidates(for ids: Set<ReviewRow.ID>) -> [CleanupCandidate] {
-        session.groups.flatMap(\.candidates).filter { ids.contains($0.path) }
+        displayedGroups.flatMap(\.candidates).filter { ids.contains($0.path) }
     }
 
     private func checkedBinding(_ candidate: CleanupCandidate) -> Binding<Bool> {
@@ -332,7 +453,7 @@ struct RuleReviewView<MoreActions: View>: View {
     }
 
     private func expandedBinding(_ category: CleanupCategory) -> Binding<Bool> {
-        groups.binding(category.rawValue) { session.groups.map(\.category.rawValue) }
+        groups.binding(category.rawValue) { displayedGroups.map(\.category.rawValue) }
     }
 }
 
@@ -353,6 +474,7 @@ nonisolated struct ReviewRow: Identifiable, Sendable {
     let id: String
     let category: CleanupCategory
     let candidate: CleanupCandidate?
+    var command: ToolStorage?
     let name: String
     let size: Int64
     let modifiedSort: Date
@@ -363,9 +485,20 @@ nonisolated struct ReviewRow: Identifiable, Sendable {
         category = group.category
         candidate = nil
         name = group.category.rawValue  // Category rows are not sorted; the cell shows the localized title.
-        size = group.candidates.reduce(0) { $0 + $1.reclaimableSize }
+        size = group.candidates.reduce(0) { $0 + $1.reclaimableSize } + group.commands.reduce(0) { $0 + ($1.size ?? 0) }
         modifiedSort = group.candidates.compactMap(\.modificationDate).max() ?? .distantPast
-        itemCount = group.candidates.count
+        itemCount = group.candidates.count + group.commands.count
+    }
+
+    init(command: ToolStorage) {
+        id = "tool:" + command.id
+        category = .packageCaches
+        candidate = nil
+        self.command = command
+        name = String(localized: command.tool)
+        size = command.size ?? 0
+        modifiedSort = command.lastUsed ?? .distantPast
+        itemCount = 1
     }
 
     init(candidate: CleanupCandidate, category: CleanupCategory) {
@@ -384,7 +517,11 @@ private struct ReviewNameCell: View {
     let row: ReviewRow
 
     var body: some View {
-        if let candidate = row.candidate {
+        if let command = row.command {
+            Label(row.name, systemImage: "terminal").help(command.cleanup?.summary ?? "")
+        } else if row.category == .packageCaches && row.candidate == nil {
+            Label("Developer Tools", systemImage: "terminal").fontWeight(.semibold)
+        } else if let candidate = row.candidate {
             FileNameCell(name: candidate.name, path: candidate.path)
         } else {
             Label {
@@ -406,6 +543,7 @@ private struct ShownSummary: Identifiable {
 
 private struct RuleDeleteReview: View {
     let session: CleanupSession
+    let smartClean: Bool
     let confirm: (DeletionMode) -> Void
 
     var body: some View {
@@ -414,12 +552,18 @@ private struct RuleDeleteReview: View {
             let files = group.candidates.filter { selected.contains($0.path) }
             return files.isEmpty ? nil : (group.category, files)
         }
+        let commands = session.selectedCommands
         let forced = session.selectionIncludesPermanentRemoval
         let canDelete = session.canDeletePermanently
         DeleteReviewSheet(
-            title: Text("Delete selected items?"), count: selected.count, bytes: session.selectedBytes,
+            title: commands.isEmpty ? Text("Delete selected items?") : Text("Review Cleanup"),
+            count: session.selectedCount, bytes: session.selectedBytes,
             allowsTrash: session.selectionIncludesTrashableItems, allowsPermanent: canDelete,
-            trashTitle: forced ? "Clean Up" : "Move to Trash",
+            permanentTitle: commands.isEmpty
+                ? "Delete Permanently" : (selected.isEmpty ? "Run Commands" : "Delete & Run Commands"),
+            trashTitle: commands.isEmpty
+                ? (forced ? (smartClean ? "Delete Trash Items & Move Others" : "Clean Up") : "Move to Trash")
+                : "Move Files & Run Commands",
             ownerIDs: Set(groups.flatMap { $0.files.compactMap(\.ownerBundleID) })
         ) {
             ForEach(groups, id: \.category) { group in
@@ -442,8 +586,27 @@ private struct RuleDeleteReview: View {
                     }
                 }
             }
+            if !commands.isEmpty {
+                SmartCommandRows(commands: commands)
+            }
         } options: {
-            if forced && session.selectionIncludesTrashableItems {
+            if !commands.isEmpty {
+                Text("Tool commands bypass Trash and cannot be undone. Cache sizes may exceed the space freed.")
+                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+            }
+            if smartClean && forced {
+                if session.selectionIncludesTrashableItems {
+                    Text(
+                        "Both actions permanently delete selected Trash items. This cannot be undone. Other files can be deleted permanently or moved to Trash."
+                    )
+                    .font(.callout).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Text("Selected Trash items will be permanently deleted. This cannot be undone.").font(.callout)
+                }
+            } else if smartClean && !selected.isEmpty {
+                Text("Permanent deletion cannot be undone. Items moved to Trash take up space until you empty it.")
+                    .font(.callout).foregroundStyle(.secondary)
+            } else if forced && session.selectionIncludesTrashableItems {
                 Text(
                     "Clean Up permanently deletes Trash contents and archived system logs and moves other items to Trash."
                 )

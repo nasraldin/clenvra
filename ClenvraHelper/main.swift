@@ -106,6 +106,20 @@ final class HelperEndpoint: NSObject, ClenvraHelperProtocol, Sendable {
         }
     }
 
+    func stopAppServices(_ review: Data, authorization: Data, reply: @escaping @Sendable (String?) -> Void) {
+        guard review.count <= 65536, let decoded = try? JSONDecoder().decode(AppServiceStop.self, from: review) else {
+            reply(nil)
+            return
+        }
+        idleWatch.begin()
+        let service = service
+        Task {
+            let result = await service.stopAppServices(decoded, authorization: authorization)
+            reply(result.rawValue)
+            idleWatch.end()
+        }
+    }
+
     func resetPermission(
         _ permission: String, bundleID: String, authorization: Data, reply: @escaping @Sendable (String?) -> Void
     ) {

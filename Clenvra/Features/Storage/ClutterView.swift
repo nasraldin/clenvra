@@ -5,10 +5,12 @@ import SwiftUI
 /// The Downloads review (`.downloads`) or the Other review (`.screenshots`: screenshots and screen recordings),
 /// grouped by kind, age or source. Everything here needs review; nothing is pre-selected.
 struct ClutterView: View {
+    @Environment(OperationFeedback.self) private var feedback
     let session: StorageSession
     let review: () -> Void
     let source: ClutterSource
 
+    @State private var highlighted: Set<String> = []
     @State private var showsInspector = false
     @State private var grouping = ClutterGrouping.kind
     @State private var previewURL: URL?
@@ -30,6 +32,12 @@ struct ClutterView: View {
     /// This tab's files, before the age and size filters.
     private var items: [ClutterItem] { session.clutter.filter { $0.source == source } }
 
+    private var inspected: [StorageItem] {
+        guard source == .downloads else { return items.map(\.item).filter { session.selection.contains($0.path) } }
+        let ids = highlighted.isEmpty ? session.selection : highlighted
+        return (items + session.downloadChildren.values.flatMap { $0 }).filter { ids.contains($0.id) }.map(\.item)
+    }
+
     var body: some View {
         page
             .workspaceFooter {
@@ -40,7 +48,7 @@ struct ClutterView: View {
                 section: source == .downloads ? .downloads : .otherClutter
             )
             .detailsPanel(isPresented: $showsInspector) {
-                StorageItemInspector(items: items.map(\.item).filter { session.selection.contains($0.path) })
+                StorageItemInspector(items: inspected)
             }
             .workspaceToolbar {
                 WorkspaceToolbarItem { InspectorToggle(isPresented: $showsInspector) }
@@ -101,6 +109,11 @@ struct ClutterView: View {
             }
             .font(.callout)
             .workspaceBar()
+            if source == .downloads && !session.downloadIssues.isEmpty {
+                Button("Scan incomplete") {
+                    feedback.openSkipped(.downloads, issues: session.downloadIssues.map { ScanIssue($0) })
+                }
+            }
             if source == .screenshots, let folder = session.screenshotsPath {
                 HStack {
                     Text("Screenshots folder:").foregroundStyle(Color.supportingText)
@@ -135,25 +148,43 @@ struct ClutterView: View {
 
     private var content: some View {
         let data = WorkspaceRows(
-            groups,
-            header: { ClutterTableRow(group: $0, file: nil) },
-            expanded: { expandedBinding($0.id) },
-            children: { group in group.items.map { ClutterTableRow(group: group, file: $0) } })
-        return WorkspaceTable(data, selection: selectionBinding) {
+            roots: groups.map { ClutterTableRow(group: $0, file: nil, depth: 0) },
+            expanded: disclosure,
+            children: { row in
+                let members = row.file == nil ? row.group.items : session.downloadChildren[row.id] ?? []
+                return members.map { ClutterTableRow(group: row.group, file: $0, depth: row.depth + 1) }
+            })
+        let focus = source == .downloads ? $highlighted : selectionBinding
+        return WorkspaceTable(data, selection: focus) {
             TableColumn("Name") { row in
                 TableNameCell(
-                    name: Text(row.group.key.title), expanded: data.expansion[row.id],
+                    name: row.file.map { Text(verbatim: $0.item.name) } ?? Text(row.group.key.title),
+                    expanded: data.expansion[row.id],
                     check: {
                         checkbox(row)
                     }
                 ) {
                     if let file = row.file {
                         ClutterRow(clutter: file)
+                        if file.kind == .folder && session.expandedDownloads.contains(row.id) {
+                            if let children = session.downloadChildren[row.id] {
+                                if children.isEmpty {
+                                    Text(
+                                        session.downloadIssues.contains(where: { $0.path == row.id })
+                                            ? "Could not read this location" : "This folder is empty"
+                                    )
+                                    .font(.callout).foregroundStyle(.secondary)
+                                }
+                            } else {
+                                ProgressView().controlSize(.small)
+                            }
+                        }
                     } else {
                         Text(row.group.key.title).fontWeight(.semibold)
                         Text("(\(row.group.items.count))").foregroundStyle(.secondary).font(.callout)
                     }
                 }
+                .padding(.leading, CGFloat(min(row.depth, 8)) * 18)
             }.width(min: 146, ideal: 146)
             TableColumn("Size") { row in
                 SizeText(bytes: row.file?.item.allocatedSize ?? row.group.totalBytes)
@@ -165,11 +196,13 @@ struct ClutterView: View {
             ItemActionsMenu(paths: paths, previewURL: $previewURL)
         }
         .onKeyPress(.space) {
-            guard let path = session.selection.first else { return .ignored }
+            guard let path = focus.wrappedValue.first ?? session.selection.first, path.hasPrefix("/") else {
+                return .ignored
+            }
             previewURL = URL(filePath: path)
             return .handled
         }
-        .quickLookPreview($previewURL, in: items.map { URL(filePath: $0.item.path) })
+        .quickLookPreview($previewURL, in: data.items.compactMap { $0.file.map { URL(filePath: $0.id) } })
         .pageState(isShown: items.isEmpty && session.hasLoadedClutter && !session.isLoadingClutter) {
             ContentUnavailableView {
                 Label {
@@ -179,12 +212,24 @@ struct ClutterView: View {
                 }
             } description: {
                 if source == .downloads {
-                    Text("Downloads is empty.").foregroundStyle(Color.supportingText)
+                    Text(session.downloadIssues.isEmpty ? "Downloads is empty." : "Scan incomplete").foregroundStyle(
+                        Color.supportingText)
                 } else {
                     Text("There are no screenshots or screen recordings.").foregroundStyle(Color.supportingText)
                 }
             }
         }
+    }
+
+    private func disclosure(_ row: ClutterTableRow) -> Binding<Bool>? {
+        guard let file = row.file else { return expandedBinding(row.group.id) }
+        guard file.kind == .folder && file.item.isSelectable else { return nil }
+        let path = file.id
+        return Binding(
+            get: { session.expandedDownloads.contains(path) },
+            set: { open in
+                if open { Task { await session.expandDownload(path) } } else { session.collapseDownload(path) }
+            })
     }
 
     @ViewBuilder private func checkbox(_ row: ClutterTableRow) -> some View {
@@ -228,6 +273,7 @@ struct ClutterView: View {
 private struct ClutterTableRow: Identifiable {
     let group: ClutterGroup
     let file: ClutterItem?
+    let depth: Int
     var id: String { file?.id ?? "group:\(group.key)" }
 }
 
@@ -294,6 +340,7 @@ extension ClutterKind {
         case .video: "Videos"
         case .audio: "Audio"
         case .document: "Documents"
+        case .folder: "Folders"
         case .other: "Other Files"
         }
     }
@@ -308,6 +355,7 @@ extension ClutterKind {
         case .video: "film"
         case .audio: "waveform"
         case .document: "doc.text"
+        case .folder: "folder"
         case .other: "doc"
         }
     }

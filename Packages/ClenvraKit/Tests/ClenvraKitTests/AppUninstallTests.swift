@@ -75,7 +75,7 @@ struct AppUninstallTests {
     private func session(
         homebrew: AppsSession.Homebrew? = nil, privileged: (any PrivilegedOperations)? = nil,
         receipts: OwnershipResolver.ReceiptLookup? = nil, running: Set<String> = [],
-        installSourceRunner: (any CommandRunning)? = nil
+        installSourceRunner: (any CommandRunning)? = nil, systemApps: Bool = false
     ) -> AppsSession {
         let home = fixture.home
         let policy = ProtectionPolicy(home: home)
@@ -92,7 +92,9 @@ struct AppUninstallTests {
             privileged: privileged,
             systemAllowlist: HelperAllowlist(systemRoot: home + "/sys"),
             discover: {
-                await AppInventory.discover(roots: [home + "/Applications"], homebrewCaskroom: home + "/Caskroom")
+                await AppInventory.discover(
+                    roots: [home + (systemApps ? "/sys/Applications" : "/Applications")],
+                    homebrewCaskroom: home + "/Caskroom")
             },
             ownerState: { app in app.bundleIdentifier.map(ownerState) ?? .unknown },
             lastUsed: { _ in nil },
@@ -106,6 +108,52 @@ struct AppUninstallTests {
 
     private func trashIsEmpty() throws -> Bool {
         try FileManager.default.contentsOfDirectory(atPath: fixture.path(".Trash")).isEmpty
+    }
+
+    @Test("Both uninstall flows retry denied app bundles through the allowlisted helper", arguments: [true, false])
+    func retryDeniedBundle(complete: Bool) async throws {
+        let app = try fixture.app("org.example.viewer", name: "Viewer", folder: "sys/Applications")
+        let helper = RecordingHelper()
+        let session = session(privileged: helper, systemApps: true)
+        let trash = fixture.path(".Trash")
+        try #require(chmod(trash, 0o500) == 0)
+        try #require(chmod(app.id, 0o555) == 0)
+        defer {
+            chmod(trash, 0o700)
+            chmod(app.id, 0o755)
+        }
+        await session.load()
+        let plans = await session.uninstallPlans(for: [app])
+        let bundle = try #require(plans.first?.bundle)
+        #expect(bundle.mayNeedHelper)
+        session.helperAvailable = true
+        if complete {
+            _ = await session.uninstall([app], backup: nil, reviewed: plans, mode: .moveToTrash)
+        } else {
+            await session.select(app.id)
+            _ = await session.uninstall(mode: .moveToTrash)
+        }
+        let requests = helper.requests.withLock { $0 }
+        let request = try #require(requests.first)
+        #expect(request.mode == .moveToTrash)
+        #expect(request.items.map(\.path) == [app.id])
+        #expect(request.items.first?.expected == bundle.snapshot)
+    }
+
+    @Test("Permission denied keeps the bundle and its data without reporting a changed app")
+    func deniedBundle() async throws {
+        let app = try fixture.app("org.example.viewer", name: "Viewer")
+        try fixture.file("Library/Caches/org.example.viewer/blob")
+        let session = session()
+        await session.load()
+        let trash = fixture.path(".Trash")
+        try #require(chmod(trash, 0o500) == 0)
+        defer { chmod(trash, 0o700) }
+        let result = await session.uninstall([app], backup: nil, mode: .moveToTrash)
+        #expect(result.summary.problems.first?.reason == .failed(errno: EACCES))
+        #expect(result.skipped.first?.reason == .permissionDenied)
+        #expect(FileManager.default.fileExists(atPath: app.id))
+        #expect(FileManager.default.fileExists(atPath: fixture.path("Library/Caches/org.example.viewer/blob")))
     }
 
     @Test("Replacing a reviewed bundle blocks the Homebrew command before it runs")

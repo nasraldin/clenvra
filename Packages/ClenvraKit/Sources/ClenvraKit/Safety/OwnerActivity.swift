@@ -36,8 +36,28 @@ public final class OwnerActivity: Sendable {
         return paths.contains { $0.hasPrefix(prefix) } ? .running : .notRunning
     }
 
+    /// macOS keeps its link preview extension alive for other apps after Safari exits.
+    /// Only browser cleanup may ignore that specific binary. Uninstall still checks the entire bundle.
+    public func browserState(of id: String) -> OwnerState {
+        guard id == Browser.safari.bundleIdentifier else { return state(of: id) }
+        if runningBundleIdentifiers().contains(id) { return .running }
+        guard let bundle = bundlePaths[id], let paths = recentProcessPaths() else { return .unknown }
+        let prefix = bundle.hasSuffix("/") ? bundle : bundle + "/"
+        let link = prefix + "Contents/Extensions/SafariLinkExtension.appex/Contents/MacOS/SafariLinkExtension"
+        return paths.contains { $0.hasPrefix(prefix) && $0 != link } ? .running : .notRunning
+    }
+
     /// Executable paths of every process this user can see; `nil` if the process table cannot be read.
     public static func currentProcessPaths() -> [String]? {
+        currentProcesses()?.map(\.path)
+    }
+
+    /// A confirmed quit changes process state before the one-second scan cache expires.
+    public func invalidate() {
+        cache.withLock { $0 = nil }
+    }
+
+    static func currentProcesses() -> [(pid: pid_t, path: String)]? {
         let count = proc_listallpids(nil, 0)
         guard count > 0 else { return nil }
         var pids = [pid_t](repeating: 0, count: Int(count) + 64)
@@ -46,13 +66,13 @@ public final class OwnerActivity: Sendable {
         }
         guard filled > 0 else { return nil }
 
-        var paths: [String] = []
+        var paths: [(pid_t, String)] = []
         var buffer = [UInt8](repeating: 0, count: 4 * Int(MAXPATHLEN))
         for pid in pids.prefix(Int(filled)) where pid > 0 {
             let length = buffer.withUnsafeMutableBytes { raw in
                 proc_pidpath(pid, raw.baseAddress, UInt32(raw.count))
             }
-            if length > 0 { paths.append(String(decoding: buffer.prefix(Int(length)), as: UTF8.self)) }
+            if length > 0 { paths.append((pid, String(decoding: buffer.prefix(Int(length)), as: UTF8.self))) }
         }
         return paths
     }

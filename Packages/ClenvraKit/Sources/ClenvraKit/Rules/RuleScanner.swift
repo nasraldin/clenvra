@@ -15,18 +15,26 @@ public enum RuleScanner {
         let found: FoundItems
         do {
             switch rule.selection {
+            case .browserProfileCaches(let browsers):
+                return await BrowserDataScanner.profileCaches(
+                    rule: rule, home: home, policy: policy,
+                    browsers: browsers, ownerState: ownerState, executor: executor)
             case .temporaryXcodeCaches:
                 found = try await temporaryCaches(
                     root: rootPath, cutoff: now.addingTimeInterval(-3600), executor: executor)
             case .children(let excluded, let minimumAge):
                 let cutoff = minimumAge.map { now.addingTimeInterval(-$0.seconds) }
-                found = try await children(of: rootPath, cutoff: cutoff, executor: executor) { !excluded.contains($0) }
+                found = try await children(
+                    of: rootPath, cutoff: cutoff, executor: executor,
+                    derivedData: rule.id == "xcode.derivedData"
+                ) { !excluded.contains($0) }
             case .named(let names):
                 found = try await children(of: rootPath, cutoff: nil, executor: executor) { names.contains($0) }
-            case .projectArtifacts(let kinds, let inactivity, let maximumDepth):
+            case .projectArtifacts(let kinds, let inactivity, let maximumDepth, let measureMatchesOnly):
                 let cutoff = now.addingTimeInterval(-inactivity.seconds)
                 found = try await projectArtifacts(
-                    below: rootPath, kinds: kinds, activeSince: cutoff, maximumDepth: maximumDepth, executor: executor)
+                    below: rootPath, kinds: kinds, activeSince: cutoff, maximumDepth: maximumDepth,
+                    measureMatchesOnly: measureMatchesOnly, executor: executor)
             case .files(let extensions, let minimumAge, let maximumDepth):
                 let cutoff = minimumAge.map { now.addingTimeInterval(-$0.seconds) }
                 let lowercased = Set(extensions.map { $0.lowercased() })
@@ -72,7 +80,7 @@ public enum RuleScanner {
         .filter {
             switch rule.selection {
             case .emptyFolders: true
-            default: $0.allocatedSize > 0
+            default: rule.category == .trash || $0.allocatedSize > 0
             }
         }
         .sorted(by: CleanupCandidate.largestFreedFirst)
@@ -100,7 +108,8 @@ public enum RuleScanner {
 
     /// Direct children of the root; folder sizes come from one storage scan of the root.
     @concurrent private static func children(
-        of rootPath: String, cutoff: Date?, executor: FSExecutor, including isIncluded: (String) -> Bool
+        of rootPath: String, cutoff: Date?, executor: FSExecutor, derivedData: Bool = false,
+        including isIncluded: (String) -> Bool
     ) async throws -> FoundItems {
         let listing = try await executor.run { try OpenDirectory(path: rootPath).read() }
         let entries = listing.entries.filter { isIncluded($0.name) }
@@ -108,7 +117,7 @@ public enum RuleScanner {
         let snapshot: StorageSnapshot? =
             entries.contains { $0.kind == .directory }
             ? try? await StorageScanner.scan(root: rootPath, executor: executor) : nil
-        let skipped = snapshot?.skipped ?? []
+        var skipped = snapshot?.skipped ?? []
 
         var found = FoundItems()
         for entry in entries {
@@ -121,6 +130,45 @@ public enum RuleScanner {
             }
             if entry.kind == .directory {
                 let aggregate = snapshot?.aggregate(at: path)
+                if derivedData, let snapshot, let aggregate,
+                    aggregate.childDirectoryNames.contains(where: {
+                        $0.caseInsensitiveCompare("SourcePackages") == .orderedSame
+                    })
+                {
+                    // Package checkouts can contain signing keys or local edits. Never offer
+                    // their enclosing project as a second, overlapping deletion target.
+                    do {
+                        let listing = try await executor.run {
+                            let project = try SafeWalk.openDirectory(path)
+                            guard try project.identity() == entry.identity else { throw SafetyRefusal.changedSinceScan }
+                            return try project.read()
+                        }
+                        if listing.unreadableCount > 0 {
+                            skipped.append(SkippedPath(path: path, reason: .unreadableEntries(listing.unreadableCount)))
+                        }
+                        for child in listing.entries
+                        where child.kind == .directory && !child.isMountPoint
+                            && ["Build", "Index.noindex", "Logs", "Localization", "ModuleCache.noindex"].contains(
+                                child.name)
+                        {
+                            let output = path + "/" + child.name
+                            guard let size = snapshot.aggregate(at: output), size.identity == child.identity else {
+                                skipped.append(SkippedPath(path: output, reason: .changedDuringScan))
+                                continue
+                            }
+                            found.items.append(
+                                FoundItem(
+                                    path: output, name: "\(entry.name) / \(child.name)",
+                                    entry: child, logical: size.logical, allocated: size.allocated,
+                                    reclaimable: size.reclaimable))
+                        }
+                    } catch let error as FileSystemError {
+                        skipped.append(SkippedPath(path: path, reason: StorageScanner.reason(for: error)))
+                    } catch {
+                        skipped.append(SkippedPath(path: path, reason: .changedDuringScan))
+                    }
+                    continue
+                }
                 if let cutoff {
                     if entry.modificationDate > cutoff { continue }
                     if let latest = aggregate?.latestModification, latest > cutoff { continue }
@@ -188,6 +236,7 @@ public enum RuleScanner {
     /// Artifact folders found by walking the root; sizes come from a storage scan of each folder.
     @concurrent private static func projectArtifacts(
         below rootPath: String, kinds: [ArtifactKind], activeSince cutoff: Date, maximumDepth: Int,
+        measureMatchesOnly: Bool,
         executor: FSExecutor
     ) async throws -> FoundItems {
         var located = try await executor.run {
@@ -198,6 +247,33 @@ public enum RuleScanner {
                 in: root, path: rootPath, depth: 0, device: device, kinds: kinds, cutoff: cutoff,
                 maximumDepth: maximumDepth, into: &found)
             return found
+        }
+        // Smart Clean matches a few generated folders in potentially huge source trees.
+        // Avoid a second, unrestricted walk over every checkout and dependency.
+        if measureMatchesOnly {
+            var measured = FoundItems()
+            measured.skipped = located.skipped
+            for item in located.items {
+                guard !Task.isCancelled else { break }
+                do {
+                    let snapshot = try await StorageScanner.scan(root: item.path, executor: executor)
+                    measured.skipped += snapshot.skipped
+                    guard snapshot.isComplete, snapshot.skipped.isEmpty,
+                        let aggregate = snapshot.aggregate(at: item.path)
+                    else { continue }
+                    measured.items.append(
+                        FoundItem(
+                            path: item.path, name: item.name, entry: item.entry, logical: aggregate.logical,
+                            allocated: aggregate.allocated, reclaimable: aggregate.reclaimable,
+                            isRecentlyActive: item.isRecentlyActive
+                                || (aggregate.latestModification ?? .distantPast) > cutoff))
+                } catch let error as FileSystemError {
+                    measured.skipped.append(SkippedPath(path: item.path, reason: StorageScanner.reason(for: error)))
+                } catch {
+                    measured.skipped.append(SkippedPath(path: item.path, reason: .changedDuringScan))
+                }
+            }
+            return measured
         }
         guard !located.items.isEmpty,
             let snapshot = try? await StorageScanner.scan(root: rootPath, executor: executor)
@@ -227,7 +303,11 @@ public enum RuleScanner {
         let artifactFolderNames = Set(kinds.map(\.folder))
         var matched: Set<String> = []
         for kind in kinds where !kind.markers.isDisjoint(with: names) {
-            guard let entry = entries.first(where: { $0.name == kind.folder && $0.kind == .directory }) else {
+            guard
+                let entry = entries.first(where: {
+                    $0.name == kind.folder && $0.kind == .directory && !$0.isMountPoint && $0.identity.device == device
+                })
+            else {
                 continue
             }
             matched.insert(entry.name)
@@ -237,12 +317,13 @@ public enum RuleScanner {
             var item = FoundItem(
                 path: path + "/" + entry.name, name: entry.name, entry: entry, logical: 0, allocated: 0,
                 reclaimable: 0)
-            item.isRecentlyActive = (latest ?? .distantPast) > cutoff
+            item.isRecentlyActive = max(latest ?? .distantPast, entry.modificationDate) > cutoff
             found.items.append(item)
         }
         guard depth < maximumDepth else { return }
         for entry in entries
         where entry.kind == .directory && !entry.name.hasPrefix(".") && !matched.contains(entry.name)
+            && !["node_modules", "Pods"].contains(entry.name) && !isPackage(name: entry.name)
             && !entry.isMountPoint && entry.identity.device == device
         {
             guard let child = try? directory.openChild(named: entry.name) else { continue }
@@ -438,20 +519,26 @@ public enum RuleScanner {
         of item: FoundItem, owner: String?, policy: ProtectionPolicy,
         ownerState: @Sendable (String) -> OwnerState, elevated: Bool
     ) -> CandidateStatus {
-        if let reason = policy.protection(for: item.path) { return .protected(reason) }
+        if let reason = policy.reviewProtection(for: item.path) { return .protected(reason) }
         // The helper acts as root, so folder permissions don't apply; protective flags and SIP still do.
         if elevated {
             if item.entry.flags & DeletionGate.protectiveFlags != 0 { return .systemManaged }
         } else if !isRemovableByCurrentUser(item) {
             return .systemManaged
         }
-        if let owner, ownerState(owner) != .notRunning { return .inUse }
+        if let owner {
+            switch ownerState(owner) {
+            case .unknown: return .ownerUnknown
+            case .running: return .inUse
+            case .notRunning: break
+            }
+        }
         if item.entry.kind == .file && isFileLocked(item.path) { return .inUse }
         return .available
     }
 
     /// Checks if a regular file is currently locked by another process via an advisory write lock.
-    private static func isFileLocked(_ path: String) -> Bool {
+    static func isFileLocked(_ path: String) -> Bool {
         let fd = Darwin.open(path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW)
         guard fd >= 0 else { return false }
         defer { close(fd) }

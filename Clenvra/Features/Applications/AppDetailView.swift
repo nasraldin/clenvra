@@ -84,7 +84,10 @@ struct AppDetailView: View {
                 ConfirmHomebrewSheet(appName: detail.app.name, command: command) {
                     isConfirmingHomebrew = false
                     Task {
-                        guard let result = await session.uninstallWithHomebrew() else {
+                        guard
+                            let result = await feedback.removing(
+                                "Removing selected items…", { await session.uninstallWithHomebrew() })
+                        else {
                             feedback.appUnavailable()
                             return
                         }
@@ -101,7 +104,9 @@ struct AppDetailView: View {
             ResetAppSheet(session: session, app: app) { items, mode in
                 resettingApp = nil
                 Task {
-                    if let summary = await session.reset(app, items: items, mode: mode) {
+                    if let summary = await feedback.removing(
+                        "Removing selected items…", { await session.reset(app, items: items, mode: mode) })
+                    {
                         feedback.cleanup(summary)
                     } else {
                         feedback.appUnavailable()
@@ -259,13 +264,7 @@ private struct AvailabilityNotice: View {
                 }
             }
         case .running:
-            HStack {
-                notice("app.badge.clock", "Quit \(detail.app.name) to uninstall it.")
-                Spacer()
-                QuitForReview(bundleID: detail.app.bundleIdentifier, path: detail.app.id) {
-                    await session.refreshAvailability()
-                }
-            }
+            AppQuitForReview(app: detail.app) { await session.refreshAvailability() }.id(detail.app.id)
         }
     }
 
@@ -364,7 +363,7 @@ struct OwnedItemRow: View {
                     warning("person.2", "Also used by \(sharedNames.formatted(.list(type: .and)))")
                 }
                 if item.containsProtectedItem {
-                    warning("lock", "Contains protected files, such as keys, so it can't be removed.")
+                    warning("lock", "Protected files will stay in place. Only eligible contents will be removed.")
                 }
                 if item.handling == .revealOnly && isSelectable {
                     warning("lock.shield", "Needs your administrator password")

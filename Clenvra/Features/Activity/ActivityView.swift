@@ -147,6 +147,13 @@ struct ActivityView: View {
                     } label: {
                         Text("Result")
                     }
+                    switch item.outcome {
+                    case .skipped, .failed, .notAttempted, .anomaly:
+                        Text(item.outcome.explanation)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .textSelection(.enabled)
+                    default: EmptyView()
+                    }
                     LabeledContent {
                         SizeText(bytes: item.bytes)
                     } label: {

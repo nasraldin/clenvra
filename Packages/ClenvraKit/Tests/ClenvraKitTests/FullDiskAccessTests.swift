@@ -18,6 +18,24 @@ struct FullDiskAccessTests {
         scratch.url.appending(path: relative).path(percentEncoded: false)
     }
 
+    @Test("A blocked privacy database cannot establish that the Settings switch is off")
+    func blockedGrantDatabase() throws {
+        try fixture.file("system.db", bytes: 10)
+        let db = path("system.db")
+        try #require(chmod(db, 0) == 0)
+        defer { chmod(db, 0o600) }
+        #expect(FullDiskAccess.status(home: path("absent"), bundleID: "app", database: db) == .unknown)
+    }
+
+    @Test("A missing per-user probe still allows checking the app's system grant")
+    func systemGrantWithoutUserDatabase() throws {
+        let db = path("system.db")
+        try TCCFixture.write(
+            [.init(service: "kTCCServiceSystemPolicyAllFiles", client: "granted", clientType: 0, authValue: 2)],
+            to: db)
+        #expect(FullDiskAccess.status(home: path("absent"), bundleID: "granted", database: db) == .granted)
+    }
+
     @Test("a readable protected file means access is granted")
     func readableFile() throws {
         try fixture.file("Safari/Bookmarks.plist", bytes: 10)

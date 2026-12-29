@@ -65,7 +65,8 @@ public final class DuplicatesSession {
     /// `false` when the last scan was cancelled, so the results may be incomplete.
     public private(set) var lastScanWasComplete = true
     /// Number of files the last scan could not read.
-    public private(set) var unreadableCount = 0
+    public var unreadableCount: Int { skipped.count }
+    public private(set) var skipped: [String: Int32] = [:]
     public private(set) var lastSummary: CleanupSummary?
 
     private let home: String
@@ -153,7 +154,7 @@ public final class DuplicatesSession {
         scanTask = nil
         scannedRoots = outcome.roots
         lastScanWasComplete = outcome.result.isComplete
-        unreadableCount = outcome.result.skipped.count
+        skipped = outcome.result.skipped
         apply(outcome.result.groups.map(Group.init))
         phase = .ready
     }

@@ -28,6 +28,49 @@ struct ToolStorageSessionTests {
             log: ActivityLog(directory: fixture.url("log")))
     }
 
+    @Test("Smart Clean shares recommendations, preview and execution with tool commands", arguments: [0, 3])
+    func combinedCleanup(status: Int32) async throws {
+        let home = StorageScanner.normalize(path("home"))
+        let policy = ProtectionPolicy(home: home)
+        let provider = PolicyProvider(policy)
+        try fixture.file("home/Library/Caches/test/blob", bytes: 12_000)
+        let files = CleanupSession(
+            rules: RuleCatalog.standard.filter { $0.id == "caches.user" },
+            section: .cleanup, home: home, policy: policy, ownerState: { _ in .notRunning },
+            deleter: DeletionExecutor(
+                gate: DeletionGate(policy: policy, ownerState: { _ in .notRunning }),
+                log: ActivityLog(directory: fixture.url("log"))), recommendOnlyReclaimable: true)
+        // The store is also visible to the app cache rule. It must only run via the manager.
+        try fixture.file("home/Library/Caches/pnpm/v10/blob", bytes: 20_000)
+        runner.stub(path("bin/pnpm"), ["store", "path"], stdout: path("home/Library/Caches/pnpm") + "\n")
+        let smart = session()
+        files.configureSmartTools(smart, policy: provider)
+        runner.stub(path("bin/pnpm"), ["store", "prune"], status: status)
+        await files.scan()
+        #expect(files.checkedCommands == ["pnpm.store"])
+        #expect(files.selectedCount == 2)
+        #expect(files.selectedBytes == files.recommendedBytes)
+        files.setCommands([])
+        await files.scan()
+        #expect(files.checkedCommands.isEmpty)
+        files.restoreRecommendations()
+        let preview = await files.clean(dryRun: true)
+        #expect(preview.previewCommands == ["pnpm store prune"])
+        #expect(!runner.commands.contains { $0.arguments == ["store", "prune"] })
+        let result = await files.clean(mode: .irreversible)
+        #expect(result.removedPermanentlyCount == 1)
+        #expect(result.commands.map(\.succeeded) == [status == 0])
+        #expect(runner.commands.filter { $0.arguments == ["store", "prune"] }.count == 1)
+        #expect(FileManager.default.fileExists(atPath: path("home/Library/Caches/pnpm/v10/blob")))
+        #expect(files.selection.isEmpty)
+        #expect(files.selectedCount == 1)
+        provider.update(ProtectionPolicy(home: home, exclusions: [path("home/Library/Caches/pnpm/v10")]))
+        let blocked = await files.clean()
+        #expect(blocked.commands.map(\.succeeded) == [false])
+        #expect(files.commands.isEmpty)
+        #expect(runner.commands.filter { $0.arguments == ["store", "prune"] }.count == 1)
+    }
+
     @Test("inspecting lists each installed tool with its size and cleanup command")
     func inspect() async throws {
         let session = session()

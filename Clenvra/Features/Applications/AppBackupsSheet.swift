@@ -98,6 +98,11 @@ struct AppBackupsSheet: View {
         }
         .padding(24)
         .frame(width: 720)
+        .disabled(isWorking)
+        .opacity(isWorking ? 0 : 1)
+        .overlay {
+            if isWorking { ScanProgressPage("Updating backups…", symbol: "archivebox") }
+        }
         .task { await reload() }
         .workspaceSheet(isPresented: $isConfirmingTrash) {
             DeleteReviewSheet(
@@ -313,10 +318,7 @@ private struct RestoreResultSheet: View {
                 Text("\(notReplaced.count) current items could not be moved to the Trash, so they were kept")
                     .font(.headline)
                 List(notReplaced, id: \.path) { problem in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(problem.reason.explanation)
-                        PathText(path: problem.path)
-                    }
+                    CleanupProblemRow(problem: problem)
                 }.workspaceScrolling(.native)
                     .frame(minHeight: 60, maxHeight: 140)
             }

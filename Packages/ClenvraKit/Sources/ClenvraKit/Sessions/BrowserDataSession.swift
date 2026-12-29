@@ -11,6 +11,10 @@ public final class BrowserDataSession {
 
     public private(set) var phase = Phase.idle
     public private(set) var completedBrowsers = 0
+    public private(set) var browsers = Browser.allCases
+    public private(set) var profiles: [BrowserDataProfile] = []
+    public private(set) var issues: [Browser: [SkippedPath]] = [:]
+    private let inventory: @Sendable () -> [Browser]
     private var scanID = UUID()
     public private(set) var groups: [BrowserDataGroup] = []
     public private(set) var skipped: [SkippedPath] = []
@@ -33,8 +37,10 @@ public final class BrowserDataSession {
 
     public init(
         home: String, policy: ProtectionPolicy, ownerState: @escaping @Sendable (String) -> OwnerState,
-        deleter: DeletionExecutor, executor: FSExecutor = .shared
+        deleter: DeletionExecutor, executor: FSExecutor = .shared,
+        inventory: @escaping @Sendable () -> [Browser] = { [] }
     ) {
+        self.inventory = inventory
         self.home = home
         self.policy = policy
         self.ownerState = ownerState
@@ -54,8 +60,13 @@ public final class BrowserDataSession {
         scanID = id
         completedBrowsers = 0
         phase = .scanning
+        let inventory = inventory
+        let installed = await Task.detached { inventory() }.value
+        guard scanID == id else { return }
+        let previousBrowsers = browsers
+        browsers = Browser.allCases + installed.filter { !Browser.allCases.contains($0) }
         let result = await BrowserDataScanner.scan(
-            home: home, policy: policy, ownerState: ownerState, executor: executor
+            home: home, policy: policy, ownerState: ownerState, executor: executor, browsers: browsers
         ) { [weak self] count in
             Task { @MainActor in
                 guard let self, self.scanID == id, self.phase == .scanning else { return }
@@ -63,10 +74,13 @@ public final class BrowserDataSession {
             }
         }
         if Task.isCancelled {
+            browsers = previousBrowsers
             phase = previous == .idle ? .idle : .ready
             return
         }
-        completedBrowsers = Browser.allCases.count
+        completedBrowsers = browsers.count
+        profiles = result.profiles
+        issues = result.issues
         groups = result.groups
         skipped = result.skipped
         itemsByPath = Dictionary(result.items.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })

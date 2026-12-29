@@ -95,7 +95,7 @@ struct PluginsView: View {
                     paths: session.selectedPaths, bytes: session.selectedBytes, symbol: "puzzlepiece.extension"
                 ) { mode in
                     isConfirming = false
-                    Task { feedback.cleanup(await session.remove(mode: mode)) }
+                    Task { feedback.cleanup(await feedback.removing { await session.remove(mode: mode) }) }
                 }
             }
     }
@@ -106,7 +106,20 @@ struct PluginsView: View {
         Task {
             await session.scan()
             feedback.scan(
-                .extensions, count: session.groups.reduce(0) { $0 + $1.items.count }, skipped: session.issues.count)
+                .extensions, count: session.groups.reduce(0) { $0 + $1.items.count },
+                skipped: session.issues.map { issue in
+                    switch issue {
+                    case .unreadableFolder(let path):
+                        ScanIssue(SkippedPath(path: path, reason: .permissionDenied))
+                    case .commandFailed(let source), .unreadableOutput(let source):
+                        ScanIssue(
+                            source: source == .appExtensions
+                                ? String(localized: "App Extensions") : String(localized: "System Extensions"),
+                            reason: issue == .commandFailed(source)
+                                ? String(localized: "The scan command failed.")
+                                : String(localized: "The scan output could not be read."))
+                    }
+                })
             scanned = .now
         }
     }

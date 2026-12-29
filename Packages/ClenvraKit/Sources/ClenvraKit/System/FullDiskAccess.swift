@@ -8,7 +8,7 @@ public enum FullDiskAccess {
     public enum Status: Sendable, Equatable {
         case granted
         case notGranted
-        /// None of the probe paths exist on this Mac, so the answer cannot be told.
+        /// The grant cannot be established, for example because macOS blocked the privacy database.
         case unknown
     }
 
@@ -24,12 +24,14 @@ public enum FullDiskAccess {
         home: String, bundleID: String, database: String = "/Library/Application Support/com.apple.TCC/TCC.db"
     ) -> Status {
         let access = probe(paths: probePaths(home: home))
-        guard access == .granted else { return access }
+        // A missing user database says nothing about the system-wide grant.
+        if access == .notGranted { return .unknown }
         guard !bundleID.isEmpty else { return .unknown }
         var db: OpaquePointer?
         defer { sqlite3_close(db) }
         guard sqlite3_open_v2(database, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK, let db else {
-            return check(database) == .notGranted ? .notGranted : .unknown
+            // A denied read is possible even when the Settings switch is on.
+            return .unknown
         }
         var statement: OpaquePointer?
         defer { sqlite3_finalize(statement) }

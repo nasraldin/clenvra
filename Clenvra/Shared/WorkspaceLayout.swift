@@ -44,6 +44,7 @@ extension View {
 
 /// The single body surface for every destination, including its introduction and results.
 struct WorkspacePage<Content: View>: View {
+    @Environment(OperationFeedback.self) private var feedback
     @Environment(WorkspaceNavigation.self) private var navigation
     @State private var narrowTable = false
     let section: AppSection
@@ -63,6 +64,15 @@ struct WorkspacePage<Content: View>: View {
                 WorkspaceSummary(section: section, environment: environment)
                 content().frame(maxWidth: .infinity, maxHeight: .infinity)
                     .environment(\.narrowTable, narrowTable)
+                    .disabled(feedback.removalTitle != nil)
+                    .opacity(feedback.removalTitle == nil ? 1 : 0)
+                    .accessibilityHidden(feedback.removalTitle != nil)
+                    .overlay {
+                        if let title = feedback.removalTitle {
+                            ScanProgressPage(title, symbol: "trash")
+                                .accessibilityIdentifier("review.removing")
+                        }
+                    }
                     .onPreferenceChange(NarrowTablePreference.self) { narrowTable = $0 }
             } else {
                 WorkspaceIntroduction(section: section, environment: environment)
@@ -171,6 +181,7 @@ private struct WorkspaceSwitcher: View {
 
 /// A live summary of the inventory, kept separate from filtered rows and the destructive action footer.
 private struct WorkspaceSummary: View {
+    @Environment(OperationFeedback.self) private var feedback
     let section: AppSection
     let environment: AppEnvironment
 
@@ -199,15 +210,37 @@ private struct WorkspaceSummary: View {
                         "Last Activity", "calendar", last.date.formatted(date: .abbreviated, time: .shortened))
                 }
             }
-        case .cleanup, .developer:
-            let scan = section == .cleanup ? environment.cleanupSession : environment.developerSession
+        case .smartClean, .cleanup, .developer:
+            let scan =
+                section == .smartClean
+                ? environment.smartCleanSession
+                : section == .cleanup ? environment.cleanupSession : environment.developerSession
             if case .scanning = scan.phase {
                 EmptyView()
             } else if !scan.groups.isEmpty {
                 SummaryStrip {
-                    SummaryMetric("Categories", "square.grid.2x2", scan.groups.count)
-                    SummaryMetric("Items", "doc.on.doc", scan.groups.reduce(0) { $0 + $1.candidates.count })
-                    SummaryMetric("Skipped", "minus.circle", scan.groups.reduce(0) { $0 + $1.skipped.count })
+                    if section == .smartClean {
+                        SummaryMetric(
+                            "Recommended", "wand.and.stars",
+                            scan.recommendedBytes.formatted(.byteCount(style: .file, spellsOutZero: false)))
+                        SummaryMetric("Selected", "checkmark.circle", scan.selectedCount)
+                    } else {
+                        SummaryMetric("Categories", "square.grid.2x2", scan.groups.count)
+                        SummaryMetric("Items", "doc.on.doc", scan.groups.reduce(0) { $0 + $1.candidates.count })
+                    }
+                    let count = scan.groups.reduce(0) { $0 + $1.skipped.count }
+                    if count > 0 {
+                        Button {
+                            feedback.openSkipped(section, issues: ScanIssue.rules(scan.groups))
+                        } label: {
+                            SummaryMetric("Skipped", "chevron.right.circle", count)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Details")
+                        .accessibilityIdentifier("scan.skipped")
+                    } else {
+                        SummaryMetric("Skipped", "minus.circle", 0)
+                    }
                 }
             }
         case .virtualMachines:

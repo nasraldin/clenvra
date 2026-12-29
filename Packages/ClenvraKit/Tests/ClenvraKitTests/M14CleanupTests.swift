@@ -72,6 +72,26 @@ struct M14CleanupTests {
 
     // MARK: - CL-10: Temporary files
 
+    @Test("macOS TMPDIR aliases produce candidates accepted by the no-symlink deletion gate")
+    func temporaryAlias() async throws {
+        try fixture.file("temp/old.tmp", bytes: 128)
+        try setModificationDate(now.addingTimeInterval(-4 * 86_400), at: path("temp/old.tmp"))
+        let root = path("temp")
+        let alias = root.replacingOccurrences(of: "/private/var/", with: "/var/")
+            .replacingOccurrences(of: "/private/tmp/", with: "/tmp/")
+        let policy = ProtectionPolicy(home: home)
+        let result = await RuleScanner.scan(
+            RuleCatalog.temporaryFilesRule(root: alias + "/"), home: home, policy: policy,
+            ownerState: { _ in .notRunning }, now: now)
+        let candidate = try #require(result.candidates.first)
+        #expect(candidate.path == path("temp/old.tmp"))
+        let gate = DeletionGate(policy: policy, ownerState: { _ in .notRunning })
+        let deleter = DeletionExecutor(gate: gate, log: ActivityLog(directory: fixture.url("log")))
+        let results = await deleter.run([candidate.deletionItem(section: .cleanup)], mode: .irreversible)
+        #expect(results.first?.outcome == .removedPermanently)
+        #expect(!FileManager.default.fileExists(atPath: path("temp/old.tmp")))
+    }
+
     @Test("CL-10: items older than 3 days in TMPDIR are offered for review; newer items are skipped")
     func temporaryFilesAgeFiltering() async throws {
         let tmpDir = path("custom_tmp")

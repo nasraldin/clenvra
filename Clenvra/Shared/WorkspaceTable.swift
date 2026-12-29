@@ -10,6 +10,31 @@ struct WorkspaceRows<Row: Identifiable> {
 
     init(_ rows: [Row]) { items = rows }
 
+    /// Flatten only open branches and keep keyboard navigation local to each parent.
+    init(roots: [Row], expanded: (Row) -> Binding<Bool>?, children: (Row) -> [Row]) {
+        var rows: [Row] = []
+        var bindings: [Row.ID: Binding<Bool>] = [:]
+        var first: [Row.ID: Row.ID] = [:]
+        var parents: [Row.ID: Row.ID] = [:]
+        func append(_ row: Row) {
+            rows.append(row)
+            guard let open = expanded(row) else { return }
+            bindings[row.id] = open
+            guard open.wrappedValue else { return }
+            let members = children(row)
+            first[row.id] = members.first?.id
+            for member in members {
+                parents[member.id] = row.id
+                append(member)
+            }
+        }
+        for root in roots { append(root) }
+        items = rows
+        expansion = bindings
+        firstChild = first
+        parent = parents
+    }
+
     init<Group>(
         _ groups: [Group], header: (Group) -> Row,
         expanded: (Group) -> Binding<Bool>, children: (Group) -> [Row]

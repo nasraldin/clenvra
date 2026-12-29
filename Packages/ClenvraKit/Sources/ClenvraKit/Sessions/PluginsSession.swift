@@ -211,7 +211,7 @@ public final class PluginsSession {
     public func remove(mode: DeletionMode = .moveToTrash, dryRun: Bool = false) async -> CleanupSummary {
         let deletions = selection.sorted().compactMap { itemsByID[$0]?.deletionItem() }
         phase = .removing
-        let results = await deleter.run(deletions, mode: mode, dryRun: dryRun)
+        let results = await deleter.run(deletions, mode: mode, dryRun: dryRun, allowPartial: false)
         let summary = CleanupSummary(results: results)
         lastSummary = summary
         if dryRun {

@@ -292,7 +292,7 @@ public struct OwnershipResolver: Sendable {
 
         let bundles = context.installedApps.map { $0.id + "/" }
         return matches.values.filter { match in
-            policy.protection(for: match.path) == nil && !bundles.contains { match.path.hasPrefix($0) }
+            policy.reviewProtection(for: match.path) == nil && !bundles.contains { match.path.hasPrefix($0) }
         }
     }
 
@@ -381,7 +381,7 @@ public struct OwnershipResolver: Sendable {
                     else { continue }
                     found.append(match)
                 }
-                return found.filter { policy.protection(for: $0.path) == nil }
+                return found.filter { policy.reviewProtection(for: $0.path) == nil }
             }) ?? []
         let cutoff = now.addingTimeInterval(-Self.minimumLeftoverAge)
         return await finish(matches) { _ in false }.filter { item in
@@ -398,7 +398,7 @@ public struct OwnershipResolver: Sendable {
             var allocated = match.size.allocated
             var reclaimable = match.size.freedIfDeleted
             var modified = match.modificationDate
-            var guarded = false
+            var guarded = policy.protection(for: match.path) != nil
             if match.snapshot.kind == .directory,
                 let aggregate = try? await StorageScanner.scan(root: match.path, executor: executor)
                     .aggregate(at: match.path)
@@ -407,7 +407,8 @@ public struct OwnershipResolver: Sendable {
                 reclaimable = aggregate.reclaimable
                 if let latest = aggregate.latestModification { modified = max(modified ?? latest, latest) }
                 let path = match.path
-                guarded = (try? await executor.run { Self.containsProtectedName(atPath: path) }) ?? true
+                let containsProtected = (try? await executor.run { Self.containsProtectedName(atPath: path) }) ?? true
+                guarded = guarded || containsProtected
             }
             items.append(
                 OwnedItem(

@@ -366,7 +366,7 @@ private struct SnapshotsView: View {
                     } confirm: { _ in
                         confirming = nil
                         Task {
-                            let outcome = await session.delete(snapshot)
+                            let outcome = await feedback.removing { await session.delete(snapshot) }
                             if outcome == .deleted {
                                 feedback.show(.success, "Snapshot deleted", snapshot)
                             } else {

@@ -115,16 +115,11 @@ struct ApplicationsView: View {
                         VStack(alignment: .leading, spacing: 16) {
                             HStack(spacing: 12) {
                                 AppIcon(path: detail.app.id, size: 44)
-                                Text("Quit \(detail.app.name) to uninstall it.").font(.headline)
+                                Text(verbatim: detail.app.reviewName).font(.headline)
                             }
-                            HStack {
-                                Spacer()
-                                Button("Cancel", role: .cancel) { isConfirmingTrashSelected = false }.keyboardShortcut(
-                                    .cancelAction)
-                                QuitForReview(bundleID: detail.app.bundleIdentifier, path: detail.app.id) {
-                                    await session.refreshAvailability()
-                                }.buttonStyle(.borderedProminent)
-                            }.controlSize(.large)
+                            AppQuitForReview(app: detail.app) { await session.refreshAvailability() }.id(detail.app.id)
+                            Button("Cancel", role: .cancel) { isConfirmingTrashSelected = false }
+                                .keyboardShortcut(.cancelAction)
                         }.padding(22).frame(width: 460)
                     } else if detail.availability == .available {
                         ConfirmUninstallSheet(
@@ -136,7 +131,7 @@ struct ApplicationsView: View {
                         ) { mode in
                             isConfirmingTrashSelected = false
                             Task {
-                                let summary = await session.uninstall(mode: mode)
+                                let summary = await feedback.removing { await session.uninstall(mode: mode) }
                                 if let id = selectedID, !session.apps.contains(where: { $0.id == id }) {
                                     selectedID = nil
                                 }
@@ -153,8 +148,10 @@ struct ApplicationsView: View {
                     scope, plans, mode in
                     uninstallTargets = nil
                     Task {
-                        let result = await session.uninstall(
-                            shown.apps, backup: scope, backupFolder: backupFolder, reviewed: plans, mode: mode)
+                        let result = await feedback.removing("Removing applications…") {
+                            await session.uninstall(
+                                shown.apps, backup: scope, backupFolder: backupFolder, reviewed: plans, mode: mode)
+                        }
                         if let id = selectedID, !session.apps.contains(where: { $0.id == id }) { selectedID = nil }
                         feedback.applications(result, permanent: mode == .irreversible)
                     }
@@ -180,9 +177,11 @@ struct ApplicationsView: View {
                 ) { scope, plans, mode in
                     isConfirmingBatch = false
                     Task {
-                        let result = await session.uninstall(
-                            plans.map(\.app), backup: scope, backupFolder: backupFolder,
-                            reviewed: plans, mode: mode, defaultsOnly: true)
+                        let result = await feedback.removing("Removing applications…") {
+                            await session.uninstall(
+                                plans.map(\.app), backup: scope, backupFolder: backupFolder,
+                                reviewed: plans, mode: mode, defaultsOnly: true)
+                        }
                         if let id = selectedID, !session.apps.contains(where: { $0.id == id }) { selectedID = nil }
                         feedback.applications(result, permanent: mode == .irreversible)
                     }
@@ -505,7 +504,7 @@ private struct AppNameCell: View {
         HStack(spacing: 8) {
             AppIcon(path: app.id, size: TableRowLayout.icon)
             VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: app.name)
+                Text(verbatim: app.reviewName)
                     .lineLimit(1)
                 // One text ("2.10 · Apple"), so it reads and is measured as one line rather than tiny fragments.
                 Text(subtitle)

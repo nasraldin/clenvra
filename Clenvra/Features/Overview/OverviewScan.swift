@@ -99,7 +99,7 @@ struct OverviewScanList<Actions: View>: View {
         let completed = OverviewArea.allCases.count { $0.state(in: environment) == .done }
         VStack(alignment: .leading, spacing: layout.spacing) {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text("Scan Areas").font(.title3.bold()).fixedSize()
+                OverviewCardTitle(title: Text("Scan Areas"), symbol: "viewfinder").fixedSize()
                 Spacer(minLength: 0)
                 if completed > 0 {
                     Text("\(completed) of \(OverviewArea.allCases.count) scanned")

@@ -16,6 +16,42 @@ public enum RuleCatalog {
         standard(temporaryDirectory: defaultTemporaryDirectory)
     }
 
+    /// Disposable files plus an explicit, unchecked Trash review. Keep dependencies, archives, downloads, custom rules
+    /// and anything requiring elevated rights out of the combined review.
+    public static func smartClean(temporaryDirectory: String = defaultTemporaryDirectory) -> [CleanupRule] {
+        let categories: Set<CleanupCategory> = [
+            .appCaches, .logs, .crashReports, .browserCaches, .ideCaches, .xcode, .simulators,
+        ]
+        let disposableBuilds: Set<String> = [".next", ".nuxt", ".svelte-kit", ".turbo", ".parcel-cache", "__pycache__"]
+        return standard(temporaryDirectory: temporaryDirectory).compactMap { rule -> CleanupRule? in
+            if rule.id == "trash.user" { return rule }
+            guard rule.action == .moveToTrash, rule.elevation == .none else { return nil }
+            if rule.id == "temporaryFiles.user" { return rule }
+            guard rule.risk == .safe else { return nil }
+            if rule.id == "deviceBackups.firmware" {
+                return CleanupRule(
+                    id: rule.id, category: .deviceUpdates, root: rule.root,
+                    selection: rule.selection, risk: rule.risk, action: rule.action, ownership: rule.ownership)
+            }
+            if case .projectArtifacts(let kinds, let age, let depth, _) = rule.selection {
+                return CleanupRule(
+                    id: rule.id, category: .projectArtifacts, root: rule.root,
+                    selection: .projectArtifacts(
+                        kinds.filter { disposableBuilds.contains($0.folder) },
+                        inactivity: age, maximumDepth: depth, measureMatchesOnly: true),
+                    risk: rule.risk, action: rule.action, ownership: rule.ownership)
+            }
+            return categories.contains(rule.category) ? rule : nil
+        }
+    }
+
+    public static func profileCaches(installed: [Browser]) -> CleanupRule {
+        let browsers = Browser.allCases + installed.filter { !Browser.allCases.contains($0) }
+        return CleanupRule(
+            id: "smart.profileCaches", category: .browserCaches, root: .home("Library"),
+            selection: .browserProfileCaches(browsers), risk: .safe, action: .moveToTrash, ownership: .none)
+    }
+
     // MARK: - System and app junk
 
     /// Children of ~/Library/Caches owned by more specific rules: each browser's folder, and Google's (Chrome is
@@ -73,11 +109,11 @@ public enum RuleCatalog {
 
     // MARK: - Trash
 
-    /// Moving Trash items to the Trash frees nothing, so this is the one rule that deletes for good. Never
-    /// pre-selected; the confirmation says it cannot be undone.
+    /// Only Smart Clean includes Trash in its recommendations. Removal is always permanent.
     static let trash: [CleanupRule] = [
         CleanupRule(
-            id: "trash.user", category: .trash, root: .home(".Trash"), selection: .children(), risk: .review,
+            id: "trash.user", category: .trash, root: .home(".Trash"),
+            selection: .children(excluding: [".DS_Store", ".localized"]), risk: .review,
             action: .removePermanently, ownership: .none)
     ]
 
@@ -90,7 +126,8 @@ public enum RuleCatalog {
             let base = root.count > 1 && root.hasSuffix("/") ? String(root.dropLast()) : root
             return CleanupRule(
                 id: "trash.volume.\(base)", category: .trash, root: .absolute("\(base)/.Trashes/\(uid)"),
-                selection: .children(), risk: .review, action: .removePermanently, ownership: .none)
+                selection: .children(excluding: [".DS_Store", ".localized"]), risk: .review, action: .removePermanently,
+                ownership: .none)
         }
     }
 
@@ -159,9 +196,11 @@ public enum RuleCatalog {
 
     /// The user's temporary directory items older than 3 days. Injectable for testing.
     public static func temporaryFilesRule(root: String = defaultTemporaryDirectory) -> CleanupRule {
-        CleanupRule(
+        // Expand only macOS's fixed aliases. Never resolve user-controlled symlinks below them.
+        let canonical = root.hasPrefix("/var/") || root.hasPrefix("/tmp/") ? "/private" + root : root
+        return CleanupRule(
             id: "temporaryFiles.user", category: .temporaryFiles,
-            root: .absolute(root),
+            root: .absolute(canonical),
             selection: .children(minimumAge: .days(3)),
             risk: .review, action: .moveToTrash,
             ownership: .bundleIdentifierFromName)

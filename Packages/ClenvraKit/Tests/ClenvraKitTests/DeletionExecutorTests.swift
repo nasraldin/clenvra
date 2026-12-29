@@ -71,6 +71,88 @@ struct DeletionExecutorTests {
             log: log, trash: trash)
     }
 
+    @Test(
+        "Mixed folders preserve secrets, exclusions, locked entries and their parents in both modes",
+        arguments: [DeletionMode.moveToTrash, .irreversible])
+    func mixedFolder(mode: DeletionMode) async throws {
+        let folder = "cache/mixed"
+        let secret = folder + "/nested/signing.pfx"
+        let excluded = folder + "/kept"
+        let locked = folder + "/locked"
+        let other = folder + "/nested/ok"
+        let clean = folder + "/generated"
+        for file in [secret, excluded + "/keep", locked, other, clean + "/artifact", folder + "/.env"] {
+            try fixture.file(file, bytes: 8192)
+        }
+        try fixture.setFlags(locked, UInt32(UF_IMMUTABLE))
+        defer { try? fixture.setFlags(locked, 0) }
+        let policy = ProtectionPolicy(home: "/Users/nobody", exclusions: [path(excluded)])
+        let engine = DeletionExecutor(
+            gate: DeletionGate(policy: policy, ownerState: { _ in .notRunning }),
+            log: log, trash: fixtureTrash)
+        let root = try item(folder)
+        let preview = CleanupSummary(results: await engine.run([root], mode: mode, dryRun: true))
+        #expect(preview.wouldRemoveCount == 2)
+        #expect(exists(other) && exists(clean))
+        let results = await engine.run([root], mode: mode)
+        let summary = CleanupSummary(results: results)
+        let reasons = Dictionary(uniqueKeysWithValues: summary.problems.map { ($0.path, $0.reason) })
+        #expect(reasons.count == 4)
+        #expect(reasons[path(secret)] == .skipped(.protected(.secret)))
+        #expect(reasons[path(folder + "/.env")] == .skipped(.protected(.secret)))
+        #expect(reasons[path(excluded)] == .skipped(.protected(.excluded)))
+        #expect(reasons[path(locked)] == .skipped(.flagged))
+        #expect(summary.freedBytes == 16384)
+        #expect(summary.movedToTrashCount == (mode == .moveToTrash ? 2 : 0))
+        #expect(summary.removedPermanentlyCount == (mode == .irreversible ? 2 : 0))
+        #expect(!exists(other) && !exists(clean))
+        #expect(exists(secret) && exists(excluded + "/keep") && exists(locked) && exists(folder + "/.env"))
+        #expect(results.allSatisfy { $0.item.path != root.path })
+    }
+
+    @Test("Partial cleanup never opens an excluded, replaced or busy root")
+    func refusedRoot() async throws {
+        try fixture.file("cache/folder/.env", bytes: 4096)
+        try fixture.file("cache/folder/other", bytes: 4096)
+        let root = try item("cache/folder")
+        let busy = DeletionItem(
+            path: root.path, ruleRoot: root.ruleRoot, expected: root.expected, ownerBundleID: "busy", freedBytes: 1,
+            section: .cleanup)
+        let engine = DeletionExecutor(
+            gate: DeletionGate(
+                policy: ProtectionPolicy(home: "/Users/nobody"),
+                ownerState: { _ in .running }), log: log, trash: fixtureTrash)
+        let results = await engine.run([busy], mode: .irreversible)
+        #expect(results.map(\.outcome) == [.skipped(.inUse)])
+        let policy = ProtectionPolicy(home: "/Users/nobody", exclusions: [root.path])
+        let excluded = DeletionExecutor(
+            gate: DeletionGate(policy: policy, ownerState: { _ in .notRunning }),
+            log: log, trash: fixtureTrash)
+        let kept = await excluded.run([root], mode: .irreversible)
+        #expect(kept.map(\.outcome) == [.skipped(.protected(.excluded))])
+        #expect(exists("cache/folder/other"))
+        try FileManager.default.moveItem(atPath: root.path, toPath: path("cache/old"))
+        try fixture.file("cache/folder/.env", bytes: 4096)
+        try fixture.file("cache/folder/other", bytes: 4096)
+        let changed = await engine.run([root], mode: .irreversible)
+        #expect(changed.map(\.outcome) == [.skipped(.changedSinceScan)])
+        #expect(exists("cache/folder/other"))
+    }
+
+    @Test("A folder containing only protected files is kept, and atomic operations never split it")
+    func protectedOnly() async throws {
+        try fixture.file("cache/mixed/deep/.env", bytes: 4096)
+        let root = try item("cache/mixed")
+        let engine = executor(trash: fixtureTrash)
+        let result = await engine.run([root], mode: .irreversible)
+        #expect(result.map(\.item.path) == [path("cache/mixed/deep/.env")])
+        #expect(result.map(\.outcome) == [.skipped(.protected(.secret))])
+        try fixture.file("cache/mixed/other", bytes: 4096)
+        let atomic = await engine.run([root], mode: .irreversible, allowPartial: false)
+        #expect(atomic.map(\.outcome) == [.skipped(.containsProtectedItem(.secret))])
+        #expect(exists("cache/mixed/other"))
+    }
+
     @Test("moving to the Trash moves the reviewed item and reports where it went")
     func movesToTrash() async throws {
         try fixture.file("cache/a.bin", bytes: 4)

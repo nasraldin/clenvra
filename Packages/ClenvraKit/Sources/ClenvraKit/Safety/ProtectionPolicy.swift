@@ -87,6 +87,16 @@ public struct ProtectionPolicy: Sendable {
 
     /// The reason `path` is protected, or `nil` when it may be offered for deletion.
     public func protection(for path: String) -> ProtectionReason? {
+        protection(for: path, allowingPartial: false)
+    }
+
+    /// Only the review and partition steps may enter an ancestor of an excluded or protected subtree.
+    /// The final deletion check always uses the full policy, including descendants.
+    func reviewProtection(for path: String) -> ProtectionReason? {
+        protection(for: path, allowingPartial: true)
+    }
+
+    private func protection(for path: String, allowingPartial: Bool) -> ProtectionReason? {
         guard let parts = Self.folded(path) else { return .invalid }
 
         for rule in rules where Self.matches(parts, rule) {
@@ -97,6 +107,7 @@ public struct ProtectionPolicy: Sendable {
         if isHomeRoot(parts) { return .homeRoot }
         // A location that contains a protected location is protected too.
         for rule in rules where rule.components.count > parts.count && rule.components.starts(with: parts) {
+            if allowingPartial && (rule.reason == .excluded || rule.reason == .custom) { continue }
             return rule.reason
         }
         return nil
